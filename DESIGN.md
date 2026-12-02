@@ -20,8 +20,9 @@ samba 共享里的四个用户目录），页面只做浏览、搜索、收藏�
 - 两个卷：`file-share-data`（`DATA_DIR`，放用户表与收藏元数据，可写）与 `samba-data`
   （SMB 共享的数据卷，只读挂到容器内 `/samba`）。
 - `FILES_DIR=/samba`：应用只读扫描该目录，`samba` 共享里的四个用户目录都是数据根的直接子目录。
-- 用户表由部署方放在 `~/.config/file-share/users.yaml`，只读挂成 `/data/users.yaml`；
-  Secret 环境变量放 `~/.env.file-share`。
+- 部署文件放在 `~/file-server/`：`users.yaml`（用户表，只读挂成 `/data/users.yaml`）、
+  `file-share.env`（Secret 环境变量）、`file-share.container`（软链到 `~/.config/containers/systemd/`）。
+- 使用宿主网络：8080 直接监听宿主，与同机 samba / seaweedfs 的部署方式一致。
 - 容器只读根文件系统、`NoNewPrivileges`、不保留 capabilities；`samba-data` 只读挂载是
   第二道防线（即使代码有 bug 也写不进数据目录）。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。

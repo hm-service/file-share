@@ -97,17 +97,21 @@ just check      # gofmt / vet / go test / 前端 typecheck（提交前必跑）
 
 ## 容器与部署
 
+部署文件在 front 的 `~/file-server/`（`file-share.container` / `file-share.env` / `users.yaml`），
+单元文件软链到 `~/.config/containers/systemd/`：
+
 ```bash
-cp file-share.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start file-share.service
 ```
 
 - 两个卷：`file-share-data`（`DATA_DIR`，可写）与 `samba-data`（SMB 共享的数据卷，只读挂到 `/samba`）。
 - `FILES_DIR=/samba`：容器内 `/samba` 是只读挂载的 `samba-data` 卷，四个用户目录都是它的直接子目录。
-- 用户表放在 `~/.config/file-share/users.yaml`，只读挂成 `/data/users.yaml`；改用户表要重启服务。
-- Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
+- 用户表 `~/file-server/users.yaml` 只读挂成 `/data/users.yaml`；改用户表要重启服务。
+- Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/file-server/file-share.env`。
+- 使用宿主网络，8080 直接监听宿主。
 - 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；front 上 `podman pull` 后重启服务。
+- 更新镜像：`podman pull ghcr.io/hm-service/file-share:latest && systemctl --user restart file-share`。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 
 ## 接口速览

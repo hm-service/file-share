@@ -1,28 +1,26 @@
 [Unit]
 Description=%p application
 After=network-online.target
+Wants=network-online.target
 
 [Container]
 Image=ghcr.io/hm-service/%N:latest
 ContainerName=%N
-Network=podman
+# front 上的其他服务都用宿主网络：保持 8080 直接监听宿主
+Network=host
 LogDriver=journald
 NoNewPrivileges=true
 ReadOnly=true
 DropCapability=ALL
-Environment=TRUSTED_PROXIES=127.0.0.1/32,::1/128
-# 只读数据根：samba-data 卷里的四个用户目录都是它的直接子目录
-Environment=FILES_DIR=/samba
-# Secret 等运行时变量从 %h/.env.%N 读取
-EnvironmentFile=%h/.env.%N
+PodmanArgs=--memory=256m
+# 运行时变量与 Secret
+EnvironmentFile=%h/file-server/file-share.env
 # 可写数据目录：用户表与收藏元数据
 Volume=%N-data:/data
-# SMB 共享的数据卷，只读挂载；即使代码有 bug 也写不进数据目录
+# 用户表由部署方维护，只读挂载
+Volume=%h/file-server/users.yaml:/data/users.yaml:ro
+# SMB 共享的数据卷，只读挂载
 Volume=samba-data:/samba:ro
-# 用户表由部署方提供，只读挂到数据目录的固定路径，改完要重启
-Volume=%h/.config/%N/users.yaml:/data/users.yaml:ro
-PublishPort=8080:8080
-PodmanArgs=--memory=256m
 HealthCmd=curl -f http://127.0.0.1:8080/livez
 HealthInterval=30s
 HealthTimeout=3s
