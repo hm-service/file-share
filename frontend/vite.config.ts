@@ -41,6 +41,8 @@ export default defineConfig({
     },
   },
   server: {
+    // 文案表在仓库根的 i18n/ 下，前端与后端共用一份；dev server 要能读到项目外文件。
+    fs: { allow: [fileURLToPath(new URL("..", import.meta.url))] },
     proxy: Object.fromEntries(
       ["/api", "/s", "/livez", "/readyz"].map((path) => [path, BACKEND] as const),
     ),

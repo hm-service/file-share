@@ -31,17 +31,25 @@ var contractKeys = []string{
 }
 
 func TestCatalogCoversContractKeys(t *testing.T) {
-	for _, key := range contractKeys {
-		item, ok := catalog[key]
-		if !ok {
-			t.Errorf("缺少文案键 %q", key)
-			continue
+	for _, lang := range []Lang{ZhHans, En} {
+		for _, key := range contractKeys {
+			if strings.TrimSpace(catalog[lang][key]) == "" {
+				t.Errorf("%s 缺少文案键 %q", lang, key)
+			}
 		}
-		if strings.TrimSpace(item.zh) == "" {
-			t.Errorf("%q 缺少中文文案", key)
+	}
+}
+
+// 中英两份语言文件是同一张表，键必须一一对应。
+func TestLangFilesHaveSameKeys(t *testing.T) {
+	for key := range catalog[ZhHans] {
+		if _, ok := catalog[En][key]; !ok {
+			t.Errorf("en-us.lang 缺少 %q", key)
 		}
-		if strings.TrimSpace(item.en) == "" {
-			t.Errorf("%q 缺少英文文案", key)
+	}
+	for key := range catalog[En] {
+		if _, ok := catalog[ZhHans][key]; !ok {
+			t.Errorf("zh-cn.lang 缺少 %q", key)
 		}
 	}
 }

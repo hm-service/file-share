@@ -1,10 +1,14 @@
-// Package i18n 是后端文案表：用户可见的文案都从这里取。
+// Package i18n 是前后端共用的文案表：用户可见的文案都从这里取。
 //
-// 源语言是简体中文，英文是另一栏；语言由请求的 Accept-Language 决定，
-// 不落库、不跟账号。未知键原样返回键名，漏配一眼就能看出来。
+// 文案存在同目录的 zh-cn.lang / en-us.lang（JSON），源语言是简体中文；
+// 语言由请求的 Accept-Language 决定，不落库、不跟账号。
+// 未知键原样返回键名，漏配一眼就能看出来。
 package i18n
 
 import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -18,33 +22,24 @@ const (
 // Default 是认不出请求语言时的兜底，也是源语言。
 const Default = ZhHans
 
-type entry struct {
-	zh string
-	en string
+//go:embed zh-cn.lang
+var zhSource []byte
+
+//go:embed en-us.lang
+var enSource []byte
+
+var catalog = map[Lang]map[string]string{
+	ZhHans: decode("zh-cn.lang", zhSource),
+	En:     decode("en-us.lang", enSource),
 }
 
-var catalog = map[string]entry{
-	"auth.required":              {"需要登录", "Sign-in required"},
-	"auth.invalid":               {"用户名或密码错误", "Wrong username or password"},
-	"auth.expired":               {"登录已过期，请重新登录", "Session expired, sign in again"},
-	"auth.malformed":             {"登录凭据格式无效", "Invalid session credential"},
-	"permission.denied":          {"当前账号没有该操作权限", "This account is not allowed to do that"},
-	"request.json":               {"请求体不是合法的 JSON", "Malformed JSON body"},
-	"request.too-big":            {"请求体过大", "Request body is too large"},
-	"file.not-found":             {"找不到该文件", "File not found"},
-	"file.invalid-path":          {"文件路径无效", "Invalid file path"},
-	"download.invalid":           {"下载链接无效或已过期", "Download link is invalid or expired"},
-	"download.expired":           {"下载链接已过期", "Download link expired"},
-	"download.invalid-signature": {"下载链接签名无效", "Invalid download signature"},
-	"share.invalid-ttl":          {"分享链接有效期无效", "Invalid share link lifetime"},
-	"store.files":                {"读取文件列表失败", "Failed to list files"},
-	"store.groups":               {"读取分组列表失败", "Failed to list groups"},
-	"store.favorites":            {"保存收藏失败", "Failed to save favorites"},
-	"internal":                   {"服务器内部错误", "Internal server error"},
-	"storage.unavailable":        {"存储服务暂时不可用，请稍后重试", "Storage service is temporarily unavailable, please retry later"},
-	"not-found":                  {"资源不存在", "Not found"},
-	"method-not-allowed":         {"方法不允许", "Method not allowed"},
-	"session.issue":              {"签发登录凭据失败", "Failed to issue a session credential"},
+// decode 解析一份语言文件；文件是编译期嵌进来的，坏数据属于编码错误，直接崩。
+func decode(name string, source []byte) map[string]string {
+	var messages map[string]string
+	if err := json.Unmarshal(source, &messages); err != nil {
+		panic(fmt.Sprintf("i18n: %s 不是合法 JSON: %v", name, err))
+	}
+	return messages
 }
 
 // Parse 从 Accept-Language 里挑一档支持的语言：按出现顺序找第一个 zh* / en*，
@@ -64,12 +59,12 @@ func Parse(header string) Lang {
 
 // T 取文案；键不在表里就原样返回键名，不做 fallback。
 func T(lang Lang, key string) string {
-	item, ok := catalog[key]
+	messages, ok := catalog[lang]
 	if !ok {
-		return key
+		messages = catalog[Default]
 	}
-	if lang == En {
-		return item.en
+	if text, ok := messages[key]; ok {
+		return text
 	}
-	return item.zh
+	return key
 }
