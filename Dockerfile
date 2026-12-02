@@ -46,9 +46,9 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-w -s" -trimpath -o
 # ==========================================
 FROM alpine:3
 
-# Quadlet 的 HealthCmd 在容器内用 curl 检查 /livez，
-# 镜像里没有 curl 健康检查就恒失败，容器会被反复判 unhealthy 后重启。
-RUN apk --no-cache add ca-certificates curl tzdata
+# Quadlet 的 HealthCmd 在容器内用 wget 检查 /livez，
+# alpine 自带的 busybox wget 即可，不需要额外安装。
+RUN apk --no-cache add ca-certificates tzdata
 
 WORKDIR /app
 

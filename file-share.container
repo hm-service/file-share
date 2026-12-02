@@ -17,7 +17,7 @@ Environment=TRUSTED_PROXIES=127.0.0.1/32,::1/128
 EnvironmentFile=%h/.env.%N
 # 可写数据目录：用户表与收藏元数据
 Volume=%N-data:/data
-HealthCmd=curl -f http://127.0.0.1:8080/livez
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/livez
 HealthInterval=30s
 HealthTimeout=3s
 HealthRetries=3
