@@ -1,5 +1,5 @@
 /**
- * 极简 i18n：文案表与后端共用仓库根 i18n/ 下的 zh-cn.lang / en-us.lang（JSON），
+ * 极简 i18n：文案表在 frontend/i18n/ 下的 zh-cn.lang / en-us.lang（JSON），
  * 键是点号分层的符号名。
  *
  * - 键集合用联合类型写死：`t()` 的参数是 MessageKey，模板里写错键编译不过。
@@ -9,8 +9,8 @@
  */
 import { ref } from "vue";
 
-import enSource from "../../i18n/en-us.lang?raw";
-import zhSource from "../../i18n/zh-cn.lang?raw";
+import enSource from "../i18n/en-us.lang?raw";
+import zhSource from "../i18n/zh-cn.lang?raw";
 
 const STORAGE_KEY = "file-share.locale";
 

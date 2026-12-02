@@ -106,8 +106,8 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 ## 6. 接口
 
 全部接口在 `/api` 下（登录除外），统一 `Authorization: Bearer <session>`；错误体是
-`{"detail": "…"}`（按 `Accept-Language` 本地化）。用户可见文案与前端共用
-`i18n/zh-cn.lang` / `i18n/en-us.lang`，后端 `go:embed` 读入、前端构建时打包。
+`{"detail": "…"}`（按 `Accept-Language` 本地化）。用户可见文案按端分开：
+后端在 `i18n/zh-cn.lang`（`go:embed` 读入），前端在 `frontend/i18n/zh-cn.lang`（构建时打包），英文同理。
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |

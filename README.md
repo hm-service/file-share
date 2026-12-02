@@ -155,8 +155,8 @@ api/          HTTP 层：路由、中间件、认证、浏览/收藏/下载接�
 app/          用例层：只读目录扫描、路径安全、收藏元数据、签名 URL
 core/         纯逻辑：会话签名、签名 URL、随机数、文件权限
 httpx/        JSON 响应、错误、客户端 IP
-i18n/         前后端共用的文案表：zh-cn.lang / en-us.lang
-frontend/     Vue 3 + Vite + TypeScript，构建产物 frontend/dist
+i18n/         后端文案表：zh-cn.lang / en-us.lang
+frontend/     Vue 3 + Vite + TypeScript，构建产物 frontend/dist；文案表在 frontend/i18n/
 internal/     测试脚手架（临时 DATA_DIR / FILES_DIR + 测试服务）
 docs/         README 引用的截图
 ```
