@@ -32,7 +32,7 @@ const defaultDataDir = "/data"
 const defaultFilesDir = "/data/files"
 
 // usersFileName 是数据目录下的用户表文件名：用户表固定读 DATA_DIR/users.yaml，
-// 与收藏元数据同级；容器部署时由 Secret 挂成这个文件。
+// 与收藏元数据同级；容器部署时由部署方以只读文件挂成这个文件。
 const usersFileName = "users.yaml"
 
 // initLogger 把默认 logger 换成输出到 stdout 的 JSON handler，
@@ -218,7 +218,7 @@ func loadConfig() (config, concurrencyLimits, error) {
 	if err != nil {
 		return zero, limits, err
 	}
-	// 用户表固定读 DATA_DIR/users.yaml：容器部署时把 Secret 挂成这个文件，
+	// 用户表固定读 DATA_DIR/users.yaml：容器部署时由部署方以只读文件挂成这个文件，
 	// 本地部署把 users.yaml 放进数据目录。
 	users, err := app.LoadUsersFile(filepath.Join(dataDir, usersFileName))
 	if err != nil {

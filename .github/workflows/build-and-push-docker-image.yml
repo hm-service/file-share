@@ -8,8 +8,7 @@ on:
             - "AGENTS.md"
             - "DESIGN.md"
             - "justfile"
-            - "k8s.file-share.yaml"
-            - "file-share.kube"
+            - "file-share.container"
             - "LICENSE"
             - "README.md"
             - "docs/**"
@@ -61,7 +60,7 @@ jobs:
             - name: Set up Node
               uses: actions/setup-node@v7
               with:
-                  node-version: 26.13.0
+                  node-version: 26.13.1
                   cache: pnpm
                   cache-dependency-path: frontend/pnpm-lock.yaml
 
@@ -107,7 +106,7 @@ jobs:
                   username: ${{ secrets.ALIYUN_REGISTRY_USER }}
                   password: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
 
-            # 获取当前日期 (yyyy-MM-dd) 并强制用户名小写
+            # 获取当前日期 (yyyy-MM-dd) 并强制仓库所有者名小写
             - name: Prepare Image Tags
               id: prep
               run: |

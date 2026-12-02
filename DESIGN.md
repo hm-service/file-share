@@ -2,8 +2,8 @@
 
 ## 1. 概述
 
-file-share 是一个**只读**的文件浏览前端：数据源是 SMB 共享的只读目录（同一台机器上
-samba 的 `daveny/` 目录），页面只做浏览、搜索、收藏、下载与分享链接，不持有文件副本、
+file-share 是一个**只读**的文件浏览前端：数据源是 SMB 共享的只读数据根（同一台机器上
+samba 共享里的四个用户目录），页面只做浏览、搜索、收藏、下载与分享链接，不持有文件副本、
 不写文件内容，也没有上传、删除、重命名、移动与排序。
 
 - 一个静态链接的 Go 二进制，前端产物 `go:embed` 进去，运行时只有 `DATA_DIR` 与只读的 `FILES_DIR`。
@@ -15,15 +15,17 @@ samba 的 `daveny/` 目录），页面只做浏览、搜索、收藏、下载与
 
 ## 2. 部署
 
-单机（front-server）用 podman kube play `k8s.file-share.yaml`：
+单机（front-server）用 Quadlet 部署（`file-share.container`）：
 
-- 两个 PVC：`file-share-data`（`DATA_DIR`，放用户表与收藏元数据，可写）与 `samba-data`
+- 两个卷：`file-share-data`（`DATA_DIR`，放用户表与收藏元数据，可写）与 `samba-data`
   （SMB 共享的数据卷，只读挂到容器内 `/samba`）。
-- `FILES_DIR=/samba/daveny`：应用只读扫描该目录，路径就是 SMB 上 `\\host\share\daveny` 的内容。
-- 容器 `readOnlyRootFilesystem: true`、非 root、不保留 capabilities；`samba-data` 只读挂载是
+- `FILES_DIR=/samba`：应用只读扫描该目录，`samba` 共享里的四个用户目录都是数据根的直接子目录。
+- 用户表由部署方放在 `~/.config/file-share/users.yaml`，只读挂成 `/data/users.yaml`；
+  Secret 环境变量放 `~/.env.file-share`。
+- 容器只读根文件系统、`NoNewPrivileges`、不保留 capabilities；`samba-data` 只读挂载是
   第二道防线（即使代码有 bug 也写不进数据目录）。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
-- 镜像由 CI 构建（linux/amd64 + linux/arm64）推到 GHCR 与 ACR，front 上 `podman pull` 后重建 Pod。
+- 镜像由 CI 构建（linux/amd64 + linux/arm64）推到 GHCR 与 ACR，front 上 `podman pull` 后重启服务。
 
 本地开发：`DATA_DIR=./.scratch/data FILES_DIR=./.scratch/files go run .`，
 `.scratch/files` 可以指向任意测试目录（或真实数据目录的副本）。
@@ -42,7 +44,7 @@ samba 的 `daveny/` 目录），页面只做浏览、搜索、收藏、下载与
 | `TZ` | 空 | 设了必须是有效的时区名。 |
 | `MAX_AUTH_CONCURRENCY` / `MAX_API_CONCURRENCY` / `MAX_STATIC_CONCURRENCY` | 32 / 128 / 64 | 三组请求的信号量槽位。 |
 
-用户表固定读 `DATA_DIR/users.yaml`（容器里由 Secret 以 subPath 挂载）。每个账号两个字段：
+用户表固定读 `DATA_DIR/users.yaml`（容器里由部署方以只读文件挂载）。每个账号两个字段：
 
 - `permissions`：`read`（浏览、下载、分享）与 `fav`（收藏）；`fav` 必须同时带 `read`。
 - `access`：可见范围的绝对路径数组，必填。`["/"]` 表示整个数据目录；`["/目录A"]` 表示只显示

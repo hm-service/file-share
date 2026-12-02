@@ -1,7 +1,7 @@
 # file-share
 
 自托管的**只读**文件浏览前端：单二进制、目录即分组、不需要数据库。数据源是同一台机器上
-samba 共享的只读目录（`samba-data` 卷里的 `daveny/`），页面只做浏览、搜索、收藏、下载与
+samba 共享的只读数据根（`samba-data` 卷里的四个用户目录），页面只做浏览、搜索、收藏、下载与
 签名分享链接，不持有文件副本、不写文件内容。后端 Go（标准库 `net/http` + `yaml`），
 前端 Vue 3 + Vite + TypeScript，前端构建产物通过 `go:embed` 编进二进制。
 
@@ -98,14 +98,16 @@ just check      # gofmt / vet / go test / 前端 typecheck（提交前必跑）
 ## 容器与部署
 
 ```bash
-podman kube play k8s.file-share.yaml
+cp file-share.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start file-share.service
 ```
 
-- 两个 PVC：`file-share-data`（`DATA_DIR`，可写）与 `samba-data`（SMB 共享的数据卷，只读）。
-- `FILES_DIR=/samba/daveny`：容器内 `/samba` 是只读挂载的 `samba-data` 卷，`daveny/` 就是
-  SMB 共享里 daveny 用户的目录。
-- `users` Secret 以 subPath 挂成 `/data/users.yaml`；改用户表要重启 Pod。
-- 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；front 上 `podman pull` 后重建 Pod。
+- 两个卷：`file-share-data`（`DATA_DIR`，可写）与 `samba-data`（SMB 共享的数据卷，只读挂到 `/samba`）。
+- `FILES_DIR=/samba`：容器内 `/samba` 是只读挂载的 `samba-data` 卷，四个用户目录都是它的直接子目录。
+- 用户表放在 `~/.config/file-share/users.yaml`，只读挂成 `/data/users.yaml`；改用户表要重启服务。
+- Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
+- 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；front 上 `podman pull` 后重启服务。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 
 ## 接口速览

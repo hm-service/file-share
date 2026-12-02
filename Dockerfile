@@ -1,7 +1,7 @@
 # ==========================================
 # 第一阶段：构建前端
 # ==========================================
-FROM --platform=$BUILDPLATFORM node:26.13.0-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:26.13.1-alpine AS frontend
 
 # 版本在模板生成时注入
 RUN npm install -g pnpm@12.21.0
@@ -46,8 +46,8 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-w -s" -trimpath -o
 # ==========================================
 FROM alpine:3
 
-# Podman 会把 kube 的 httpGet 存活探针翻译成 `curl -f <url> || exit 1` 在容器里执行，
-# 镜像里没有 curl 探针就恒失败，容器会被反复判 unhealthy 后重启。
+# Quadlet 的 HealthCmd 在容器内用 curl 检查 /livez，
+# 镜像里没有 curl 健康检查就恒失败，容器会被反复判 unhealthy 后重启。
 RUN apk --no-cache add ca-certificates curl tzdata
 
 WORKDIR /app
