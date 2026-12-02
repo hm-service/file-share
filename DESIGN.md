@@ -2,9 +2,9 @@
 
 ## 1. 概述
 
-file-share 是一个**只读**的文件浏览前端：数据源是 SMB 共享的只读数据根（同一台机器上
-samba 共享里的四个用户目录），页面只做浏览、搜索、收藏、下载与分享链接，不持有文件副本、
-不写文件内容，也没有上传、删除、重命名、移动与排序。
+file-share 是一个**只读**的文件浏览前端：数据源是部署方提供的只读数据目录（SMB 共享的
+数据根），页面只做浏览、搜索、收藏、下载与分享链接，不持有文件副本、不写文件内容，
+也没有上传、删除、重命名、移动与排序。
 
 - 一个静态链接的 Go 二进制，前端产物 `go:embed` 进去，运行时只有 `DATA_DIR` 与只读的 `FILES_DIR`。
 - 目录即分组、文件即文件：每次列表请求实时扫描 `FILES_DIR`，SMB 侧增删文件刷新即见，不做同步。
@@ -15,15 +15,12 @@ samba 共享里的四个用户目录），页面只做浏览、搜索、收藏�
 
 ## 2. 部署
 
-单机（front-server）用 Quadlet 部署（`file-share.container`）：
+单机用 Quadlet 部署（`file-share.container`）：
 
-- 两个卷：`file-share-data`（`DATA_DIR`，放用户表与收藏元数据，可写）与 `samba-data`
-  （SMB 共享的数据卷，只读挂到容器内 `/samba`）。
-- `FILES_DIR=/samba`：应用只读扫描该目录，`samba` 共享里的四个用户目录都是数据根的直接子目录。
-- 部署文件放在 `~/file-server/`：`users.yaml`（用户表，只读挂成 `/data/users.yaml`）、
-  `file-share.env`（Secret 环境变量）、`file-share.container`（软链到 `~/.config/containers/systemd/`）。
-- 使用宿主网络：8080 直接监听宿主，与同机 samba / seaweedfs 的部署方式一致。
-- 容器只读根文件系统、`NoNewPrivileges`、不保留 capabilities；`samba-data` 只读挂载是
+- 可写数据卷 `file-share-data` 挂到 `/data`（用户表与收藏元数据）；只读数据目录由部署方挂载，
+  `FILES_DIR` 指向它。
+- 用户表由部署方提供，只读挂成 `/data/users.yaml`；Secret 环境变量放部署机的 `~/.env.file-share`。
+- 容器只读根文件系统、`NoNewPrivileges`、不保留 capabilities；只读数据卷的只读挂载是
   第二道防线（即使代码有 bug 也写不进数据目录）。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 - 镜像由 CI 构建（linux/amd64 + linux/arm64）推到 GHCR 与 ACR，front 上 `podman pull` 后重启服务。
@@ -150,7 +147,7 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 - 路径安全：所有外部路径先做相对路径校验（拒绝绝对路径、`..`、空段、反斜杠），
   再用 `os.Root` 打开；打开前逐段 `Lstat` 拒绝符号链接 —— `os.Root` 只挡住逃出数据目录，
   数据目录内部的链接仍会被跟随，段级检查才能防止「目录A 里的链接指向目录B」绕开可见范围。
-  `samba-data` 只读挂载是第二道防线。
+  只读数据卷的只读挂载是第二道防线。
 - 容器：`readOnlyRootFilesystem`、非 root、drop ALL capabilities；`/data` 是唯一可写卷。
 - 数据目录 0700；`favorites/` 0700、每个收藏文件 0600；用户表由部署方维护。
 

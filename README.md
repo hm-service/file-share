@@ -1,8 +1,8 @@
 # file-share
 
-自托管的**只读**文件浏览前端：单二进制、目录即分组、不需要数据库。数据源是同一台机器上
-samba 共享的只读数据根（`samba-data` 卷里的四个用户目录），页面只做浏览、搜索、收藏、下载与
-签名分享链接，不持有文件副本、不写文件内容。后端 Go（标准库 `net/http` + `yaml`），
+自托管的**只读**文件浏览前端：单二进制、目录即分组、不需要数据库。数据源是部署方提供的
+只读数据目录（SMB 共享的数据根），页面只做浏览、搜索、收藏、下载与签名分享链接，
+不持有文件副本、不写文件内容。后端 Go（标准库 `net/http` + `yaml`），
 前端 Vue 3 + Vite + TypeScript，前端构建产物通过 `go:embed` 编进二进制。
 
 ## 界面
@@ -97,20 +97,18 @@ just check      # gofmt / vet / go test / 前端 typecheck（提交前必跑）
 
 ## 容器与部署
 
-部署文件在 front 的 `~/file-server/`（`file-share.container` / `file-share.env` / `users.yaml`），
-单元文件软链到 `~/.config/containers/systemd/`：
+`file-share.container` 是 Quadlet 单元：放进部署机的 `~/.config/containers/systemd/` 后启动：
 
 ```bash
 systemctl --user daemon-reload
 systemctl --user start file-share.service
 ```
 
-- 两个卷：`file-share-data`（`DATA_DIR`，可写）与 `samba-data`（SMB 共享的数据卷，只读挂到 `/samba`）。
-- `FILES_DIR=/samba`：容器内 `/samba` 是只读挂载的 `samba-data` 卷，四个用户目录都是它的直接子目录。
-- 用户表 `~/file-server/users.yaml` 只读挂成 `/data/users.yaml`；改用户表要重启服务。
-- Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/file-server/file-share.env`。
-- 使用宿主网络，8080 直接监听宿主。
-- 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；front 上 `podman pull` 后重启服务。
+- 可写数据卷 `file-share-data` 挂到 `/data`：用户表与收藏元数据。
+- 用户表 `users.yaml` 由部署方提供，只读挂成 `/data/users.yaml`；改用户表要重启服务。
+- 只读数据目录由部署方挂载，`FILES_DIR` 指向它；应用不写这份数据。
+- Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
+- 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；部署机 `podman pull` 后重启服务。
 - 更新镜像：`podman pull ghcr.io/hm-service/file-share:latest && systemctl --user restart file-share`。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 
