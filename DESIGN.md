@@ -23,7 +23,7 @@ file-share 是一个**只读**的文件浏览前端：数据源是部署方提�
 - 容器只读根文件系统、`NoNewPrivileges`、不保留 capabilities；只读数据卷的只读挂载是
   第二道防线（即使代码有 bug 也写不进数据目录）。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
-- 镜像由 CI 构建（linux/amd64 + linux/arm64）推到 GHCR 与 ACR，front 上 `podman pull` 后重启服务。
+- 镜像由 CI 构建（linux/amd64 + linux/arm64）推到 GHCR 与 ACR，部署机上 `podman pull` 后重启服务。
 
 本地开发：`DATA_DIR=./.scratch/data FILES_DIR=./.scratch/files go run .`，
 `.scratch/files` 可以指向任意测试目录（或真实数据目录的副本）。
@@ -37,10 +37,10 @@ file-share 是一个**只读**的文件浏览前端：数据源是部署方提�
 | `TRUSTED_PROXIES` | 空 | 逗号分隔的 CIDR，用于取客户端 IP。 |
 | `SESSION_SIGNING_KEY` | 无（必填） | 会话 HMAC 密钥，32–128 位 `[A-Za-z0-9_]`。 |
 | `URL_SIGNATURE_KEY` | 无（必填） | 签名 URL 的 HMAC 密钥，32–128 位 `[A-Za-z0-9_]`。 |
-| `READYZ_TOKEN` | 空 | 非空时 `/readyz` 要求 `?token=` 一致。 |
+| `READYZ_TOKEN` | 空 | 非空时 `/readyz` 要求 `?token=` 一致；16–128 位 `[A-Za-z0-9_]`。 |
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | 监听地址。 |
 | `TZ` | 空 | 设了必须是有效的时区名。 |
-| `MAX_AUTH_CONCURRENCY` / `MAX_API_CONCURRENCY` / `MAX_STATIC_CONCURRENCY` | 32 / 128 / 64 | 三组请求的信号量槽位。 |
+| `MAX_AUTH_CONCURRENCY` / `MAX_API_CONCURRENCY` / `MAX_STATIC_CONCURRENCY` / `MAX_DOWNLOAD_CONCURRENCY` | 32 / 128 / 64 / 8 | 四组请求的信号量槽位；签名下载与页面 / 静态资源分开。 |
 
 用户表固定读 `DATA_DIR/users.yaml`（容器里由部署方以只读文件挂载）。每个账号两个字段：
 
@@ -85,7 +85,8 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 ## 5. 页面
 
 - 视图与地址栏一一对应：`/`「全部」（根目录）、`/recent`「最近」、`/favorites`「收藏」、
-  `/<任意深度路径>`「文件夹」。面包屑第一项「全部」可点，随时回到根目录。
+  `/<任意深度路径>`「文件夹」。面包屑第一项是「全部」，可点回根目录；「最近 / 收藏」
+  在它之后显示视图名，作为不可点的当前项。
 - 桌面端：「顶栏（搜索框 / 语言 / 当前账号与只读徽标 / 退出） + 左侧目录树 + 内容区表格」。
 - 窄屏：目录树收进抽屉（左上角菜单按钮打开）；内容区隐藏大小与修改时间列；「下载全部」
   收进右下角悬浮按钮（FAB）；页面禁用双指与双击缩放（`viewport` 上限 1 倍 + `touch-action`）。
@@ -93,7 +94,7 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
   未达阈值回弹；手势只接管列表顶部的下拉，不拦正常滚动，也不触发浏览器整页刷新。
 - 抽屉里点行首箭头只展开 / 收起子树，抽屉保持打开；点文件夹名才进入该目录并关闭抽屉。
 - 目录树：快捷入口（全部 / 最近 / 收藏，收藏入口在无 `fav` 权限时不显示） + 任意深度的目录树
-  （空目录也显示，行尾是子树文件数），展开 / 折叠状态存 `localStorage`。
+  （空目录也显示，行尾是子树文件数）；首次打开默认展开到第二级，之后展开 / 折叠状态存 `localStorage`。
 - 内容区：面包屑逐级可点；子目录行在前（显示子树项数），文件行在后；右上角「下载全部（大小）」
   下载当前视图里的可见文件。
 - 文件行操作：下载、分享链接（10 分钟档）、收藏（无 `fav` 权限时不显示）、
@@ -116,10 +117,13 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 | GET | `/api/files` | read | 返回 `{files, groups}`：当前用户可见范围内的文件与目录（含空目录）。 |
 | GET | `/api/storage` | read | `{backend:"dir", healthy, error?}`：只读目录与收藏元数据是否可用。 |
 | PUT / DELETE | `/api/favorites?path=` | read+fav | 收藏 / 取消收藏，返回 `{is_favorite}`；只能收藏可见路径。 |
-| POST | `/api/share` | read | body `{"path","ttl":"10m"|"24h"}`，返回 `{url}`。 |
+| POST | `/api/share` | read | body `{"path","ttl"}`，返回 `{url}`。 |
 | GET | `/api/download-url?path=` | read | 签一个 10 分钟有效的下载地址，返回 `{url}`。 |
 | GET | `/s/<相对路径>?sig=&exp=` | 签名 | 匿名下载入口；路径逐段百分号编码，签名覆盖转义后的路径。 |
 | GET | `/livez`、`/readyz` | 无 | 存活 / 就绪探针。 |
+
+`/api/share` 的 `ttl`：省略、`"10m"` 或 `"600"` 为 10 分钟，`"24h"` 或 `"86400"` 为 24 小时，
+其它值返回 400。
 
 `GET /api/files` 的单文件记录：
 
@@ -148,7 +152,8 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
   再用 `os.Root` 打开；打开前逐段 `Lstat` 拒绝符号链接 —— `os.Root` 只挡住逃出数据目录，
   数据目录内部的链接仍会被跟随，段级检查才能防止「目录A 里的链接指向目录B」绕开可见范围。
   只读数据卷的只读挂载是第二道防线。
-- 容器：`readOnlyRootFilesystem`、非 root、drop ALL capabilities；`/data` 是唯一可写卷。
+- 容器：以 rootless podman 运行，容器内是 uid 0、映射到宿主非特权用户；只读根文件系统、
+  `NoNewPrivileges`、drop ALL capabilities；`/data` 是唯一可写卷。
 - 数据目录 0700；`favorites/` 0700、每个收藏文件 0600；用户表由部署方维护。
 
 ## 8. 构建与验证
@@ -166,12 +171,19 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 
 - 可见范围与文件路径都按大小写精确匹配：手输 URL 大小写不对时 404（从列表点进来的路径
   永远是真实大小写，不受影响）。
-- `recent` 与 `favorites` 是保留的一级路径：顶级目录恰好叫这两个名字时会被当成对应视图
-  （只读视图不能改数据目录，属于已知限制）。
+- 与站点保留路径重名的一级目录（`api`、`s`、`auth`、`assets`、`livez`、`readyz`、
+  `favicon.svg` 与视图路由 `recent`、`favorites`）、`*.html` 结尾的目录、含反斜杠的名字
+  在扫描时跳过、不进入列表：只读视图不能改数据目录，这些名字注定没有可用的页面或下载地址。
+- 扫描时不可读或已消失的条目跳过并记 WARN 日志，其余可读部分照常列出；无读权限的普通文件
+  仍会出现在列表，下载返回 403。
 - 每次列表请求实时扫描 `FILES_DIR`，不做缓存或索引：当前规模（数百文件）毫秒级；
   目录数量到十万级时再考虑索引。
 - 目录深度不限制（页面路由最多认 16 段，超过按未知路径 404）。
 - 收藏记录与文件解耦：SMB 侧删掉文件后收藏记录仍在，读取时自然匹配不到、不显示。
 - 没有文件内容预览与打包下载：下载是逐个文件的独立下载（浏览器可能询问是否允许批量下载）。
 - 上传 / 删除 / 重命名 / 移动 / 排序全部移除；要改文件请直接操作 SMB 共享。
-- 数据目录由部署方负责备份、权限与监控；应用只读它。
+- 只读数据目录由部署方负责备份、权限与监控；应用只读它。
+- 不设请求体读超时：请求体读取的时限交给反向代理。
+- 签名下载与页面 / 静态资源分开闸门：`/s` 用 `MAX_DOWNLOAD_CONCURRENCY`（默认 8），
+  页面与静态资源用 `MAX_STATIC_CONCURRENCY`（默认 64）；下载响应有 5 分钟写空闲超时，
+  慢客户端不会长期占住槽位。

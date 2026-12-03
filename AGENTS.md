@@ -12,7 +12,7 @@
 - 用户表固定读 `DATA_DIR/users.yaml`，不提供 `USERS_FILE` 这类路径覆盖。
 - 签名 URL 只有 10 分钟与 24 小时两档，不做时间取整。
 - `TZ` 默认空（Go 默认时区）；`READYZ_TOKEN` 可空；`SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY` 必填。
-- 请求体与 JSON 字段用 snake_case（`group_path`、`new_name`、`delete_files`、`sort_order`）。
+- 请求体与 JSON 字段用 snake_case（`group_path`、`is_favorite`）。
 - `main.go` 集中做环境变量解析与校验（`loadConfig` 一族），不拆 `config.go`：单入口接线，
   校验顺序与启动顺序同屏可见。
 - 回归用例放在各自包的 `*_test.go` 里、贴近被测代码，不单独建 `regress_test.go`。

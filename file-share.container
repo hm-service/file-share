@@ -17,6 +17,11 @@ Environment=TRUSTED_PROXIES=127.0.0.1/32,::1/128
 EnvironmentFile=%h/.env.%N
 # 可写数据目录：用户表与收藏元数据
 Volume=%N-data:/data
+# 用户表（二选一）：放进数据卷 /data，或把宿主上的文件只读挂进来
+# Volume=%h/<配置目录>/users.yaml:/data/users.yaml:ro
+# 只读数据目录：挂到任意挂载点，并用 FILES_DIR 指过去
+# Volume=<只读数据卷名>:/mnt/share:ro
+# Environment=FILES_DIR=/mnt/share
 HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/livez
 HealthInterval=30s
 HealthTimeout=3s

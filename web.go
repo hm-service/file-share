@@ -33,6 +33,10 @@ func mustSub(files fs.FS, dir string) fs.FS {
 // allowMethods 是站点外壳认的方法：Go 的 ServeMux 把 HEAD 也交给 GET 的处理器。
 const allowMethods = "GET, HEAD"
 
+// maxViewSegments 是页面路由最多认的路径段数。目录深度不限制，这里只是给前端视图路由
+// 一个形状上限（超过它的路径不再当页面，按未知路径 404），留足深度余量。
+const maxViewSegments = 16
+
 // pages 是对外页面地址到产物文件的映射。只有表里的路径能出 HTML：
 // 产物里的 *.html 不能被直接访问（/index.html 之类一律 404），一个页面因此只有一个 URL。
 var pages = map[string]string{
@@ -68,7 +72,7 @@ func siteHandler(files fs.FS) http.Handler {
 				return
 			}
 		}
-		// 剩下的单段路径交给前端路由（/<分组名>、/favorites、/ungrouped）。
+		// 剩下的路径交给前端路由（/<分组名>、/recent、/favorites）。
 		if isViewRoute(r.URL.Path) {
 			servePage(w, files, "index.html")
 			return
@@ -78,23 +82,16 @@ func siteHandler(files fs.FS) http.Handler {
 	return mux
 }
 
-// reservedViewRoots 是下面不再有视图路由的一级路径：/assets/* 只发构建产物里的真实文件，
-// /auth 只有登录页本身。core 保证分组名不会和它们重名，这里据此排除。
-var reservedViewRoots = map[string]struct{}{
-	"assets": {},
-	"auth":   {},
-}
-
 // isViewRoute 判断路径是不是前端视图路由：非空、非 *.html 的路径段，段数不设实际深度限制。
 // 目录名由用户输入、直接作为路径段出现，所以这里只能按形状判断，不能枚举。
-// *.html 与保留根路径下面的多段路径只认产物里的真实文件，未知的一律 404。
+// *.html 与站点外壳独占的根路径（core.SiteExclusiveRoot）只认产物里的真实文件，未知的一律 404。
 func isViewRoute(path string) bool {
 	segments, found := strings.CutPrefix(path, "/")
 	if !found {
 		return false
 	}
 	parts := strings.Split(segments, "/")
-	if len(parts) < 1 || len(parts) > core.MaxViewSegments {
+	if len(parts) < 1 || len(parts) > maxViewSegments {
 		return false
 	}
 	for _, part := range parts {
@@ -102,8 +99,7 @@ func isViewRoute(path string) bool {
 			return false
 		}
 	}
-	_, reserved := reservedViewRoots[parts[0]]
-	return !reserved
+	return !core.SiteExclusiveRoot(parts[0])
 }
 
 // servePage 把页面写出去：页面一律 no-store，免得改完前端还看旧的。

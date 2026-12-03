@@ -5,7 +5,8 @@
  * 只读视图：数据源是 SMB 共享的只读目录，界面只提供浏览、搜索、收藏、下载与分享链接，
  * 没有上传、删除、重命名、移动与排序。
  *
- * 视图与地址栏一一对应：`/`「最近」、`/favorites`「收藏」、`/<任意深度路径>`「文件夹」。
+ * 视图与地址栏一一对应：`/`「全部」（根目录）、`/recent`「最近」、`/favorites`「收藏」、
+ * `/<任意深度路径>`「文件夹」。
  * 切换视图用 pushState 进历史，前进 / 后退与直接打开链接都通过 routes.ts 还原；搜索词写在 `?q=` 里。
  *
  * 列表数据只在这里维护；每次操作成功后重新拉一次列表，保持与服务端一致。
@@ -130,12 +131,12 @@ const crumbs = computed<{ name: string; path: string }[]>(() => {
   }));
 });
 
-/** 顶层面包屑文案：根目录与目录视图显示「全部」，其它视图直接显示视图名。 */
-const rootLabel = computed(() => {
-  if (searching.value) return t("content.search-results");
+/** 「最近 / 收藏」视图在面包屑末尾的视图名：作为不可点的当前项，其它视图没有这一项。 */
+const viewCrumb = computed(() => {
+  if (searching.value) return "";
   if (view.value.kind === "recent") return t("nav.recent");
   if (view.value.kind === "favorites") return t("nav.favorites");
-  return t("nav.all");
+  return "";
 });
 
 /** 当前视图的「全部下载」提示：下载当前可见文件（搜索结果 / 收藏 / 目录）。 */
@@ -229,7 +230,8 @@ function validateView(): void {
   if (current.kind === "group" && !groups.value.some((group) => group.path === current.group)) {
     applyView({ kind: "root" }, "replace");
   }
-  if (current.kind === "favorites" && !canFavorite.value) {
+  // 直接打开 /favorites 时列表可能先于当前用户返回：用户还没拿到就先不回退，等 loadMe 再判断。
+  if (current.kind === "favorites" && currentUser.value !== null && !canFavorite.value) {
     applyView({ kind: "root" }, "replace");
   }
 }
@@ -283,6 +285,8 @@ async function loadMe(): Promise<void> {
   } catch {
     currentUser.value = null;
   }
+  // 列表可能先于当前用户返回：拿到用户后重新校验一次视图（例如直接打开 /favorites）。
+  if (loaded.value) validateView();
 }
 
 /** 拉存储状态给侧栏提示用；失败只影响这行提示，不影响列表与操作。 */
@@ -628,11 +632,15 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="crumb"
-              :class="{ current: viewKind !== 'group' }"
+              :class="{ current: viewKind !== 'group' && !viewCrumb }"
               @click="searching ? (query = '') : showRoot()"
             >
-              {{ rootLabel }}
+              {{ searching ? t("content.search-results") : t("nav.all") }}
             </button>
+            <template v-if="viewCrumb">
+              <span class="crumb-sep" v-html="ICONS.chevron"></span>
+              <span class="crumb current">{{ viewCrumb }}</span>
+            </template>
             <template v-for="(crumb, index) in visibleCrumbs" :key="crumb.path">
               <span class="crumb-sep" v-html="ICONS.chevron"></span>
               <button

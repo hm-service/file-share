@@ -16,7 +16,6 @@ import (
 
 	"file-share/api"
 	"file-share/app"
-	"file-share/core"
 	"file-share/internal/testenv"
 )
 
@@ -103,7 +102,7 @@ func TestSiteServesBuiltFiles(t *testing.T) {
 	}
 }
 
-// 一到三段路径是前端视图路由：/<分组名>、/favorites、/ungrouped 与三级目录都回同一个应用页面。
+// 非 *.html 的路径段都是前端视图路由：/<分组名>、/recent、/favorites 与多级目录都回同一个应用页面。
 // 分组名可能带非 ASCII 与空格，所以按转义后的路径也要能进来。
 func TestSiteServesViewRoutes(t *testing.T) {
 	handler := siteHandler(testSite())
@@ -133,7 +132,7 @@ func TestSiteServesViewRoutes(t *testing.T) {
 // 目录深度不限，只有超过视图路由段数上限的路径才不算页面。
 func TestSiteHasNoDirectoryListing(t *testing.T) {
 	handler := siteHandler(testSite())
-	tooDeep := "/" + strings.Repeat("a/", core.MaxViewSegments) + "a"
+	tooDeep := "/" + strings.Repeat("a/", maxViewSegments) + "a"
 
 	for _, path := range []string{"/assets/", "/assets/nested", "/assets/nested/", "/assets/nope.js",
 		"/assets/app-abc123.js/deep", "/index.html", "/auth.html", "/auth/deep", tooDeep} {
@@ -219,20 +218,21 @@ func defaultLimits() concurrencyLimits {
 // 静态那半给 0 个槽位时页面一直排队，其余路由组各有各的槽位、照常应答。
 func TestRootHandlerGivesEachRouteGroupItsOwnGate(t *testing.T) {
 	instance := testenv.New(t)
-	handler := newRootHandler(instance, testSite(), concurrencyLimits{auth: 1, api: 1, static: 0})
+	handler := newRootHandler(instance, testSite(), concurrencyLimits{auth: 1, api: 1, static: 0, download: 1})
 
-	// 页面与签名下载共用静态闸门：0 个槽位时两者都该排队。
-	for _, target := range []string{"/", "/s/whatever?sig=x&exp=1"} {
-		blocked := make(chan struct{})
-		go func() {
-			defer close(blocked)
-			testenv.Do(handler, http.MethodGet, target, "")
-		}()
-		select {
-		case <-blocked:
-			t.Fatalf("静态那半是 0 个槽位，却把 %s 放过去了", target)
-		case <-time.After(200 * time.Millisecond):
-		}
+	// 静态一组 0 个槽位：页面排队，签名下载有自己的槽位照常应答。
+	blocked := make(chan struct{})
+	go func() {
+		defer close(blocked)
+		testenv.Do(handler, http.MethodGet, "/", "")
+	}()
+	select {
+	case <-blocked:
+		t.Fatal("静态那半是 0 个槽位，却把页面放过去了")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if recorder := testenv.Do(handler, http.MethodGet, "/s/whatever?sig=x&exp=1", ""); recorder.Code == 0 {
+		t.Fatal("静态闸门打满时签名下载也被挡住了")
 	}
 
 	for name, item := range map[string]struct {
@@ -251,10 +251,30 @@ func TestRootHandlerGivesEachRouteGroupItsOwnGate(t *testing.T) {
 	}
 }
 
+// 页面与签名下载各一个闸门：下载那半给 0 个槽位时下载排队，页面照常应答。
+func TestRootHandlerSeparatesDownloadGateFromStatic(t *testing.T) {
+	instance := testenv.New(t)
+	handler := newRootHandler(instance, testSite(), concurrencyLimits{auth: 1, api: 1, static: 1, download: 0})
+
+	blocked := make(chan struct{})
+	go func() {
+		defer close(blocked)
+		testenv.Do(handler, http.MethodGet, "/s/whatever?sig=x&exp=1", "")
+	}()
+	select {
+	case <-blocked:
+		t.Fatal("下载那半是 0 个槽位，却把签名下载放过去了")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if recorder := testenv.Do(handler, http.MethodGet, "/", ""); recorder.Code != http.StatusOK {
+		t.Fatalf("/ = %d，想要 200", recorder.Code)
+	}
+}
+
 // 认证与业务各一组：认证那半给 0 个槽位时它一直排队，业务那半照常应答。
 func TestRootHandlerKeepsAuthGateSeparate(t *testing.T) {
 	instance := testenv.New(t)
-	handler := newRootHandler(instance, testSite(), concurrencyLimits{auth: 0, api: 1, static: 1})
+	handler := newRootHandler(instance, testSite(), concurrencyLimits{auth: 0, api: 1, static: 1, download: 1})
 
 	authDone := make(chan struct{})
 	go func() {
@@ -356,27 +376,30 @@ func TestReadHost(t *testing.T) {
 
 func TestReadConcurrencyLimits(t *testing.T) {
 	cases := []struct {
-		name    string
-		auth    string
-		api     string
-		static  string
-		want    concurrencyLimits
-		wantErr bool
+		name     string
+		auth     string
+		api      string
+		static   string
+		download string
+		want     concurrencyLimits
+		wantErr  bool
 	}{
-		{name: "都没设用默认值", want: concurrencyLimits{auth: 32, api: 128, static: 64}},
-		{name: "都设了", auth: "4", api: "256", static: "8", want: concurrencyLimits{auth: 4, api: 256, static: 8}},
-		{name: "只设了一个", api: "1", want: concurrencyLimits{auth: 32, api: 1, static: 64}},
+		{name: "都没设用默认值", want: concurrencyLimits{auth: 32, api: 128, static: 64, download: 8}},
+		{name: "都设了", auth: "4", api: "256", static: "8", download: "3", want: concurrencyLimits{auth: 4, api: 256, static: 8, download: 3}},
+		{name: "只设了一个", api: "1", want: concurrencyLimits{auth: 32, api: 1, static: 64, download: 8}},
 		{name: "认证不是数字", auth: "many", wantErr: true},
 		{name: "认证是 0", auth: "0", wantErr: true},
 		{name: "API 是负数", api: "-3", wantErr: true},
 		{name: "静态是 0", static: "0", wantErr: true},
 		{name: "静态带空格", static: " 8", wantErr: true},
+		{name: "下载是 0", download: "0", wantErr: true},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
 			t.Setenv("MAX_AUTH_CONCURRENCY", item.auth)
 			t.Setenv("MAX_API_CONCURRENCY", item.api)
 			t.Setenv("MAX_STATIC_CONCURRENCY", item.static)
+			t.Setenv("MAX_DOWNLOAD_CONCURRENCY", item.download)
 			got, err := readConcurrencyLimits()
 			if item.wantErr {
 				if err == nil {

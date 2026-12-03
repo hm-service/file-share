@@ -1,7 +1,7 @@
 // Package i18n 是前后端共用的文案表：用户可见的文案都从这里取。
 //
 // 文案存在同目录的 zh-cn.lang / en-us.lang（JSON），源语言是简体中文；
-// 语言由请求的 Accept-Language 决定，不落库、不跟账号。
+// 语言由请求的 Accept-Language 决定，不持久化、不跟账号。
 // 未知键原样返回键名，漏配一眼就能看出来。
 package i18n
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -356,3 +357,20 @@ func TestUnicodePathRoundTrip(t *testing.T) {
 
 // queryEscape 是 url.QueryEscape 的别名，测试里少写前缀。
 func queryEscape(value string) string { return url.QueryEscape(value) }
+
+// 下载响应的写空闲包装不能改变响应内容：测试环境不支持 SetWriteDeadline 时照常透传。
+func TestIdleTimeoutWriterPassesThrough(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	wrapped := newIdleTimeoutWriter(recorder)
+	wrapped.Header().Set("X-Test", "1")
+	wrapped.WriteHeader(http.StatusOK)
+	if _, err := wrapped.Write([]byte("hello")); err != nil {
+		t.Fatalf("Write() 报错: %v", err)
+	}
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "hello" {
+		t.Fatalf("响应 = %d %q", recorder.Code, recorder.Body.String())
+	}
+	if got := recorder.Header().Get("X-Test"); got != "1" {
+		t.Fatalf("Header() 没透传: %q", got)
+	}
+}

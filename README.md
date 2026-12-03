@@ -39,12 +39,12 @@
 - **中英双语**：前端文案可切换，后端错误文案按 `Accept-Language` 本地化。
 - **响应式工作台**：桌面为左侧目录树 + 内容区表格；≤900px 把目录树收进抽屉，表格只保留名称与操作列，
   「下载全部」收进右下角悬浮按钮；窄屏禁用页面缩放，列表支持下拉刷新。
-- **单文件交付**：静态链接的 Go 二进制（amd64/arm64），容器以只读根文件系统、丢弃全部 capabilities 运行，
-  数据卷只读挂载。
+- **单文件交付**：静态链接的 Go 二进制（amd64/arm64），容器以 rootless podman 运行、只读根文件系统、
+  丢弃全部 capabilities；只读数据目录由部署方以只读方式挂载。
 
 ## 快速开始
 
-需要 Go 1.27.4、Node 26.13.0、pnpm 12.21.0、`just`。
+需要 Go 1.27.4、Node 26.13.1、pnpm 12.21.0、`just`。
 
 ```bash
 export DATA_DIR=./.data                     # 可写数据目录：用户表 + 收藏元数据
@@ -77,10 +77,10 @@ just run
 | `TRUSTED_PROXIES` | 空 | 逗号分隔的 CIDR，用于取客户端 IP。 |
 | `SESSION_SIGNING_KEY` | 无（必填） | 会话 HMAC 密钥，32–128 位 `[A-Za-z0-9_]`。 |
 | `URL_SIGNATURE_KEY` | 无（必填） | 签名 URL 的 HMAC 密钥，32–128 位 `[A-Za-z0-9_]`。 |
-| `READYZ_TOKEN` | 空 | 非空时 `/readyz` 要求 `?token=` 一致。 |
+| `READYZ_TOKEN` | 空 | 非空时 `/readyz` 要求 `?token=` 一致；16–128 位 `[A-Za-z0-9_]`。 |
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | 监听地址。 |
 | `TZ` | 空 | 设了必须是有效的时区名。 |
-| `MAX_AUTH_CONCURRENCY` / `MAX_API_CONCURRENCY` / `MAX_STATIC_CONCURRENCY` | 32 / 128 / 64 | 三组请求的信号量槽位。 |
+| `MAX_AUTH_CONCURRENCY` / `MAX_API_CONCURRENCY` / `MAX_STATIC_CONCURRENCY` / `MAX_DOWNLOAD_CONCURRENCY` | 32 / 128 / 64 / 8 | 四组请求的信号量槽位；签名下载与页面 / 静态资源分开。 |
 
 用户表固定读 `DATA_DIR/users.yaml`：`permissions` 取 `read` / `fav`（`fav` 必须同时带 `read`），
 `access` 是可见范围数组，条目必须是数据目录下已存在的目录（`"/"` 表示整个数据目录）；
@@ -104,13 +104,24 @@ systemctl --user daemon-reload
 systemctl --user start file-share.service
 ```
 
-- 可写数据卷 `file-share-data` 挂到 `/data`：用户表与收藏元数据。
-- 用户表 `users.yaml` 由部署方提供，只读挂成 `/data/users.yaml`；改用户表要重启服务。
+- 可写数据卷 `file-share-data` 挂到 `/data`：收藏元数据与（可选）用户表。
+- 用户表 `users.yaml` 由部署方提供，两种放置方式：放进 `/data` 数据卷；或放在宿主机上只读挂成
+  `/data/users.yaml`。改用户表要重启服务。
 - 只读数据目录由部署方挂载，`FILES_DIR` 指向它；应用不写这份数据。
 - Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
 - 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；部署机 `podman pull` 后重启服务。
 - 更新镜像：`podman pull ghcr.io/hm-service/file-share:latest && systemctl --user restart file-share`。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
+
+通用模板只含数据卷，部署方按实际数据源补挂载（占位符）：
+
+```ini
+# 用户表：只读文件挂载（也可以直接放进 /data 数据卷）
+Volume=%h/<配置目录>/users.yaml:/data/users.yaml:ro
+# 只读数据目录：挂到任意挂载点，用 FILES_DIR 指过去
+Volume=<只读数据卷名>:/mnt/share:ro
+Environment=FILES_DIR=/mnt/share
+```
 
 ## 接口速览
 
@@ -121,14 +132,15 @@ systemctl --user start file-share.service
 | GET | `/api/files` | 当前用户可见范围内的文件与目录：`{files, groups}`。 |
 | GET | `/api/storage` | 只读目录与收藏元数据是否可用：`{backend:"dir", healthy, error?}`。 |
 | PUT / DELETE | `/api/favorites?path=` | 收藏 / 取消收藏（需要 `read + fav`），返回 `{is_favorite}`。 |
-| POST | `/api/share` | body `{"path","ttl":"10m"|"24h"}`，返回 `{url}`。 |
+| POST | `/api/share` | body `{"path","ttl"}`，返回 `{url}`。 |
 | GET | `/api/download-url?path=` | 签一个 10 分钟有效的下载地址，返回 `{url}`。 |
 | GET | `/s/<相对路径>?sig=&exp=` | 匿名下载入口；签名覆盖转义后的路径。 |
 | GET | `/livez`、`/readyz` | 存活 / 就绪探针。 |
 
 **下载与分享**：页面内下载先调用 `/api/download-url` 换一个 10 分钟有效的 `/s/...` 地址，
 再让浏览器导航下载（流式、可续传、原生进度都在浏览器侧）。「复制分享链接（10 分钟）」签
-`ttl=600`，「复制分享链接（24 小时）」签 `ttl=86400`；接口只认这两档，其它值返回 400。
+`ttl=600`，「复制分享链接（24 小时）」签 `ttl=86400`；接口接受 `ttl` 省略、`"10m"` 或 `"600"`
+（10 分钟）与 `"24h"` 或 `"86400"`（24 小时），其它值返回 400。
 路径里的中文、空格、括号按逐段百分号编码，签名覆盖的就是这个转义路径。
 
 ## 数据与升级
@@ -142,9 +154,21 @@ FILES_DIR/         只读数据目录：SMB 共享的内容，应用只扫描不
 
 - 不再有 SQLite、blob 目录与上传暂存；只读视图不保存文件内容。
 - 收藏记录与文件解耦：SMB 侧删掉文件后收藏记录仍在，读取时自然匹配不到、不显示。
-- 升级前备份 `DATA_DIR`（用户表与收藏）即可；数据目录本身由 SMB 共享负责备份。
-- `recent` 与 `favorites` 是保留的一级路径：顶级目录恰好叫这两个名字时会与对应视图冲突
+- 升级前备份 `DATA_DIR`（用户表与收藏）即可；只读数据目录本身由 SMB 共享负责备份。
+- `recent` 与 `favorites` 是保留的一级路径：数据目录里同名的顶级目录不会出现在列表里
   （已知限制，只读视图不改数据目录）。
+
+从旧版本升级时，旧布局不会被自动迁移：
+
+| 旧内容 | 处理 |
+| --- | --- |
+| 全局 `DATA_DIR/favorites.json` | 不再读取；需手工拆成每用户 `DATA_DIR/favorites/<用户名>.json` |
+| `DATA_DIR/blobs/`、`DATA_DIR/files.db` | 旧 blob / SQLite 数据，可清理 |
+| `S3_*`、`MAX_FILE_SIZE` 等环境变量 | 已移除，按新环境变量表重配 |
+| `FILES_DIR` | 新增必配项，指向只读数据目录 |
+
+启动时若在 `DATA_DIR` 里检测到 `favorites.json`、`blobs/`、`files.db` 或 `favorite.json`，
+日志会打一条 WARN 提示旧布局，应用不做自动迁移。
 
 ## 目录结构
 

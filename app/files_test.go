@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"file-share/core"
@@ -662,4 +663,184 @@ func TestAccessIsCaseSensitive(t *testing.T) {
 	if _, err := instance.IssueDownloadURL(user, "software/说明.md"); !isBusiness(err, 404) {
 		t.Errorf("大小写不一致的请求路径 = %v，想要 404", err)
 	}
+}
+
+// 签发下载 URL 只做存在性检查：打开过的句柄必须立即关闭，否则每次签名都泄漏一个 fd。
+func TestIssueSignedURLClosesFileHandle(t *testing.T) {
+	instance := newTestApp(t)
+	tester := userByName(t, instance, "tester")
+	writeTestFile(t, instance, "目录A/a.txt", "content")
+	target := filepath.Join(instance.Config.FilesDir, "目录A", "a.txt")
+	if _, err := instance.IssueDownloadURL(tester, "目录A/a.txt"); err != nil {
+		t.Fatalf("IssueDownloadURL() 报错: %v", err)
+	}
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Skip("当前环境没有 /proc/self/fd，跳过句柄泄漏检查")
+	}
+	for _, entry := range entries {
+		link, err := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
+		if err != nil {
+			continue
+		}
+		if link == target {
+			t.Fatalf("签发下载 URL 后仍持有 %q 的句柄", target)
+		}
+	}
+}
+
+// 单个子目录不可读只跳过那一支：其余可读部分照常列出，不整体 500。
+func TestScanSkipsUnreadableSubtree(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视目录权限，无法构造不可读目录")
+	}
+	instance := newTestApp(t)
+	writeTestFile(t, instance, "目录A/a.txt", "a")
+	writeTestFile(t, instance, "目录B/b.txt", "b")
+	writeTestFile(t, instance, "secret/inner/x.txt", "x")
+	secret := filepath.Join(instance.Config.FilesDir, "secret")
+	if err := os.Chmod(secret, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(secret, 0o755) })
+
+	tester := userByName(t, instance, "tester")
+	snapshot, err := instance.Snapshot(tester)
+	if err != nil {
+		t.Fatalf("不可读子目录不应让整个扫描失败: %v", err)
+	}
+	ids := fileIDs(snapshot)
+	for _, want := range []string{"目录A/a.txt", "目录B/b.txt"} {
+		if !ids[want] {
+			t.Errorf("列表缺少 %q", want)
+		}
+	}
+	for id := range ids {
+		if id == "secret" || strings.HasPrefix(id, "secret/") {
+			t.Errorf("不可读子目录里的 %q 不该出现", id)
+		}
+	}
+	for _, group := range snapshot.Groups {
+		if group.Path == "secret" {
+			t.Errorf("不可读目录本身也不该出现: %q", group.Path)
+		}
+	}
+}
+
+// 写盘失败时收藏的内存状态必须保持不变：接口回 500 就代表状态没变。
+func TestToggleFavoriteKeepsMemoryOnWriteFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视目录权限，无法构造只读收藏目录")
+	}
+	instance := newTestApp(t)
+	writeTestFile(t, instance, "目录A/a.txt", "a")
+	writeTestFile(t, instance, "目录A/b.txt", "b")
+	tester := userByName(t, instance, "tester")
+	if got, err := instance.ToggleFavorite(tester, "目录A/a.txt"); err != nil || !got {
+		t.Fatalf("基线收藏失败: got=%v err=%v", got, err)
+	}
+	favoritesDir := filepath.Join(instance.Config.DataDir, favoritesDirName)
+	if err := os.Chmod(favoritesDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(favoritesDir, 0o700) })
+
+	if _, err := instance.ToggleFavorite(tester, "目录A/b.txt"); err == nil {
+		t.Fatal("收藏目录只读时写盘应当失败")
+	}
+	if _, err := instance.ToggleFavorite(tester, "目录A/a.txt"); err == nil {
+		t.Fatal("收藏目录只读时取消收藏应当失败")
+	}
+	all := instance.favoritesFor(tester).All()
+	if !all["目录A/a.txt"] {
+		t.Error("失败的操作不应把已收藏的路径从内存里删掉")
+	}
+	if all["目录A/b.txt"] {
+		t.Error("写盘失败后内存里不应出现新收藏")
+	}
+}
+
+// /readyz 允许多个并发探针：探针文件用随机名字，不能互相删掉对方的文件。
+func TestConcurrentReadyProbesSucceed(t *testing.T) {
+	instance := newTestApp(t)
+	const probes = 20
+	errs := make(chan error, probes)
+	var wait sync.WaitGroup
+	for i := 0; i < probes; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			errs <- instance.Ready()
+		}()
+	}
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("并发 /readyz 探针失败: %v", err)
+		}
+	}
+}
+
+// 站点路由注定访问不到的名字不进入列表：一级保留路径、*.html 目录与带反斜杠的名字。
+func TestScanSkipsPathsSiteCannotRoute(t *testing.T) {
+	instance := newTestApp(t)
+	for _, rel := range []string{
+		"api/x.txt",
+		"recent/y.txt",
+		"报告.html/z.txt",
+		`bad\name.txt`,
+	} {
+		writeTestFile(t, instance, rel, "x")
+	}
+	writeTestFile(t, instance, "目录A/ok.txt", "ok")
+	writeTestFile(t, instance, "目录A/page.html", "html")
+
+	tester := userByName(t, instance, "tester")
+	snapshot, err := instance.Snapshot(tester)
+	if err != nil {
+		t.Fatalf("Snapshot() 报错: %v", err)
+	}
+	ids := fileIDs(snapshot)
+	for _, hidden := range []string{"api/x.txt", "recent/y.txt", "报告.html/z.txt", `bad\name.txt`} {
+		if ids[hidden] {
+			t.Errorf("无法路由的 %q 不该出现在列表里", hidden)
+		}
+	}
+	for _, visible := range []string{"目录A/ok.txt", "目录A/page.html"} {
+		if !ids[visible] {
+			t.Errorf("应可下载的 %q 不在列表里", visible)
+		}
+	}
+	for _, group := range snapshot.Groups {
+		if group.Path == "api" || group.Path == "recent" || group.Path == "报告.html" {
+			t.Errorf("与站点路径冲突的目录 %q 不该出现在列表里", group.Path)
+		}
+	}
+}
+
+// 打不开的文件按无权限回报 403，而不是笼统的 500。
+func TestOpenDownloadReportsPermissionDenied(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视文件权限")
+	}
+	instance := newTestApp(t)
+	writeTestFile(t, instance, "目录A/locked.txt", "x")
+	if err := os.Chmod(filepath.Join(instance.Config.FilesDir, "目录A", "locked.txt"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	_, err := instance.openDownload("目录A/locked.txt")
+	var business *core.Error
+	if !errors.As(err, &business) || business.Status != 403 || business.Key != "file.forbidden" {
+		t.Fatalf("openDownload() = %v，想要 403 file.forbidden", err)
+	}
+}
+
+// fileIDs 把扫描结果里的文件路径收成集合，方便断言包含关系。
+func fileIDs(snapshot Snapshot) map[string]bool {
+	ids := make(map[string]bool, len(snapshot.Files))
+	for _, file := range snapshot.Files {
+		ids[file.ID] = true
+	}
+	return ids
 }

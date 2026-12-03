@@ -1,7 +1,7 @@
 /**
- * 展示用的格式化：文件大小、速度与时间。
+ * 展示用的格式化：文件大小与时间。
  *
- * 文件时间只显示 `MM-DD HH:mm`，年份不展示（列表按时间倒序，年份在详情里看完整时间）。
+ * 文件时间只显示 `MM-DD HH:mm`（本地时区），不显示年份与秒。
  */
 import { t } from "./i18n";
 
@@ -14,12 +14,6 @@ export function formatSize(bytes: number): string {
   const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(BASE)), SIZE_UNITS.length - 1);
   const value = bytes / BASE ** unit;
   return `${Number.parseFloat(value.toFixed(2))} ${SIZE_UNITS[unit]}`;
-}
-
-/** 字节/秒 → "1.18 MB/s"；0 或非法值 → 空串（不显示速度）。 */
-export function formatSpeed(bytesPerSecond: number): string {
-  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return "";
-  return `${formatSize(bytesPerSecond)}/s`;
 }
 
 /** unix 秒 → "MM-DD HH:mm"（本地时区）。 */

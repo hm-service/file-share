@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -60,6 +61,7 @@ func Open(cfg Config) (*App, error) {
 	if err := prepareDataDir(cfg.DataDir); err != nil {
 		return nil, err
 	}
+	warnLegacyLayout(cfg.DataDir)
 	if err := checkFilesDir(cfg.FilesDir); err != nil {
 		return nil, err
 	}
@@ -149,6 +151,30 @@ func prepareDataDir(dataDir string) error {
 	return nil
 }
 
+// warnLegacyLayout 检查 DATA_DIR 里是否残留旧版本的布局：只读视图不再读取它们，
+// 静默忽略会让升级方以为数据丢了 —— 每个命中打一条 WARN，提示按 README 迁移或清理。
+// 返回命中的路径，便于测试与调用方汇总。
+func warnLegacyLayout(dataDir string) []string {
+	legacy := []struct {
+		name string
+		hint string
+	}{
+		{"favorites.json", "global favorites file from the blob era; migrate each user's list to favorites/<user>.json"},
+		{"blobs", "blob dir from the upload era; no longer used and safe to delete"},
+		{"files.db", "SQLite database from the Python era; no longer used"},
+		{"favorite.json", "favorites file from the Python era; no longer used"},
+	}
+	var found []string
+	for _, item := range legacy {
+		target := filepath.Join(dataDir, item.name)
+		if _, err := os.Lstat(target); err == nil {
+			slog.Warn("legacy data layout detected", slog.String("path", target), slog.String("hint", item.hint))
+			found = append(found, target)
+		}
+	}
+	return found
+}
+
 // checkFilesDir 确认只读数据目录存在、是目录且当前进程可读。
 // 不检查可写：部署时它是只读挂载，可写反而是配置错误 —— 由部署清单与卷挂载保证。
 func checkFilesDir(dir string) error {
@@ -175,9 +201,25 @@ func (a *App) Close() error {
 	return a.files.Close()
 }
 
+// readyTimeout 是 /readyz 探测的上限：挂载卡住时按未就绪回报，而不是把探针请求拖死。
+const readyTimeout = 2 * time.Second
+
 // Ready 是 /readyz 的探针：DATA_DIR 权限与可写性、只读数据目录可读、
-// 收藏元数据可读，全部满足才算就绪。
+// 收藏元数据可读，全部满足才算就绪。文件系统调用不接受 context，超时只能在外层用
+// select 实现：探测卡住时请求按未就绪返回，后台 goroutine 等挂载恢复后自行结束。
 func (a *App) Ready() error {
+	done := make(chan error, 1)
+	go func() { done <- a.probeReady() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(readyTimeout):
+		return fmt.Errorf("readiness probe timed out after %s", readyTimeout)
+	}
+}
+
+// probeReady 真正做一次就绪探测，由 Ready 在超时保护下调用。
+func (a *App) probeReady() error {
 	if err := core.CheckPerm(a.Config.DataDir, core.DataDirPerm); err != nil {
 		return fmt.Errorf("data dir: %w", err)
 	}
@@ -203,11 +245,15 @@ func (a *App) Ready() error {
 		}
 	}
 	// 收藏切换要写 DATA_DIR：启动后再探一次，卷变成只读时能尽早发现。
-	probe := filepath.Join(a.Config.DataDir, ".ready")
-	if err := os.WriteFile(probe, []byte("ok"), core.SecretPerm); err != nil {
+	// 用随机文件名：/readyz 允许多个并发请求，固定名字会互相删掉对方刚写的探针。
+	probe, err := os.CreateTemp(a.Config.DataDir, ".ready-*")
+	if err != nil {
 		return fmt.Errorf("data dir not writable: %w", err)
 	}
-	if err := os.Remove(probe); err != nil {
+	if err := probe.Close(); err != nil {
+		return fmt.Errorf("close data dir probe: %w", err)
+	}
+	if err := os.Remove(probe.Name()); err != nil {
 		return fmt.Errorf("remove data dir probe: %w", err)
 	}
 	return nil

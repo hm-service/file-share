@@ -10,14 +10,17 @@ import (
 	"file-share/httpx"
 )
 
-// 三个通用闸门的默认槽位数：认证单独一组、其余接口一组、静态文件一组。
+// 四组通用闸门的默认槽位数：认证、其余接口、页面与静态资源、签名下载各一组。
 const (
 	DefaultAuthConcurrency   = 32
 	DefaultAPIConcurrency    = 128
 	DefaultStaticConcurrency = 64
+	// DefaultDownloadConcurrency 比静态一组小得多：下载是长连接，槽位少即可，
+	// 慢客户端也不会挤占页面与静态资源的槽位。
+	DefaultDownloadConcurrency = 8
 )
 
-// ReadyzConcurrency 是 /readyz 的槽位数：它要碰库与文件，且只该由本机监控调用，固定几个就够。
+// ReadyzConcurrency 是 /readyz 的槽位数：它要读文件系统，且只该由本机监控调用，固定几个就够。
 const ReadyzConcurrency = 4
 
 // 请求体上限：JSON 接口 64 KiB、登录 4 KiB。只读视图没有上传与批量写接口，

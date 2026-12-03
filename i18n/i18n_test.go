@@ -14,6 +14,7 @@ var contractKeys = []string{
 	"permission.denied",
 	"request.json",
 	"request.too-big",
+	"file.forbidden",
 	"file.not-found",
 	"file.invalid-path",
 	"download.invalid",

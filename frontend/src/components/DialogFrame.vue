@@ -2,9 +2,9 @@
 /**
  * 对话框外壳：Teleport 到 body 的磨砂遮罩 + 白卡片 + 标题 / 说明 / 取消与确认按钮。
  *
- * ConfirmDialog（危险确认，可带勾选项）、PromptDialog（文本输入）与 GroupStatsDialog（只读统计）
- * 共用这一层：遮罩、Esc 取消、点遮罩取消、按钮样式与初始焦点都只在这里维护一次，
- * 各自只负责插在中间的字段（勾选项 / 输入框 / 统计内容）。只读面板不传 confirmLabel，就只留一个关闭按钮。
+ * 文件详情对话框使用这一层：遮罩、Esc 取消、点遮罩取消、按钮样式与初始焦点
+ * 都只在这里维护一次，对话框只负责插在中间的内容。纯展示型对话框不传 confirmLabel，
+ * 就只留一个关闭按钮。
  */
 import { onBeforeUnmount, onMounted, ref } from "vue";
 

@@ -7,14 +7,14 @@ import (
 	"os"
 )
 
-// 数据目录与其中文件的权限约定：数据目录只有属主能进，库与 blob 只有属主能读写。
+// 数据目录与其中文件的权限约定：数据目录只有属主能进，用户表与收藏只有属主能读写。
 const (
 	DataDirPerm = 0o700
 	SecretPerm  = 0o600
 )
 
 // TightenPerm 把文件或目录的权限改成 mode；路径不存在就跳过
-// （启动时的收紧只对已经存在的文件负责，库文件是随后才由 SQLite 建出来的）。
+// （启动时的收紧只对已经存在的文件负责，收藏文件是随后才由应用建出来的）。
 func TightenPerm(path string, mode fs.FileMode) error {
 	if err := os.Chmod(path, mode); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

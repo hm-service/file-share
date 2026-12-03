@@ -49,9 +49,10 @@ func initLogger() {
 	})))
 }
 
-// concurrencyLimits 是三个独立闸门的槽位数：认证、其余接口、静态文件。
+// concurrencyLimits 是四组独立闸门的槽位数：认证、其余接口、页面与静态资源、签名下载。
+// 下载单独一组：长下载不该把页面与静态资源挤在后面。
 type concurrencyLimits struct {
-	auth, api, static int
+	auth, api, static, download int
 }
 
 type config struct {
@@ -107,12 +108,10 @@ func run() int {
 func newRootHandler(instance *app.App, files fs.FS, limits concurrencyLimits) http.Handler {
 	routes := api.NewMux(instance)
 
-	// 签名下载（/s/{id}）与页面 / 静态资源同属「静态」一类，共用一个信号量。
-	static := http.NewServeMux()
-	static.Handle("/s", routes)
-	static.Handle("/s/", routes)
-	static.Handle("/", siteHandler(files))
-	staticHandler := api.Concurrency(limits.static, static)
+	// 页面与静态资源一组、签名下载（/s/{path}）单独一组：慢速下载占满自己的槽位时
+	// 不会把整站页面拖到超时。
+	staticHandler := api.Concurrency(limits.static, siteHandler(files))
+	downloadHandler := api.Concurrency(limits.download, routes)
 
 	root := http.NewServeMux()
 	// 认证单独一组：它被打满不该把业务请求挤在后面；/readyz 自己一组、只给几个槽位；
@@ -121,8 +120,8 @@ func newRootHandler(instance *app.App, files fs.FS, limits concurrencyLimits) ht
 	root.Handle("/api/", api.Concurrency(limits.api, routes))
 	root.Handle("/readyz", api.Concurrency(api.ReadyzConcurrency, routes))
 	root.Handle("/livez", routes)
-	root.Handle("/s", staticHandler)
-	root.Handle("/s/", staticHandler)
+	root.Handle("/s", downloadHandler)
+	root.Handle("/s/", downloadHandler)
 	root.Handle("/", staticHandler)
 	return api.Middleware(instance, root)
 }
@@ -130,7 +129,7 @@ func newRootHandler(instance *app.App, files fs.FS, limits concurrencyLimits) ht
 // serve 跑起服务并处理停止信号：第一次 SIGINT / SIGTERM 走优雅关闭，
 // 之后的信号交回默认处置 —— 卡在等待里时，再按一次 Ctrl-C 就该立刻结束。
 //
-// 返回值即进程退出码：正常关闭 0；Shutdown 超时被强制关闭 254；关库失败 255。
+// 返回值即进程退出码：正常关闭 0；Shutdown 超时被强制关闭 254；关闭只读目录失败 255。
 func serve(server *http.Server, listener net.Listener, instance *app.App) int {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
@@ -313,7 +312,7 @@ func readPort() (int, error) {
 	return value, nil
 }
 
-// readConcurrencyLimits 读三个槽位数，没设就用默认值。
+// readConcurrencyLimits 读四组槽位数，没设就用默认值。
 func readConcurrencyLimits() (concurrencyLimits, error) {
 	var limits concurrencyLimits
 	var err error
@@ -324,6 +323,9 @@ func readConcurrencyLimits() (concurrencyLimits, error) {
 		return concurrencyLimits{}, err
 	}
 	if limits.static, err = readLimit("MAX_STATIC_CONCURRENCY", api.DefaultStaticConcurrency); err != nil {
+		return concurrencyLimits{}, err
+	}
+	if limits.download, err = readLimit("MAX_DOWNLOAD_CONCURRENCY", api.DefaultDownloadConcurrency); err != nil {
 		return concurrencyLimits{}, err
 	}
 	return limits, nil

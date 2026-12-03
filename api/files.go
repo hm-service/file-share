@@ -16,20 +16,15 @@ import (
 // handleListFiles 返回当前用户可见根下的全部文件与分组：文件按（分组、名称）排序，
 // 分组带完整路径与父路径，顺序即侧栏 / 移动端 chips 的展示顺序。
 func (s *Server) handleListFiles(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(r)
-	files, err := s.App.ListFiles(user)
-	if err != nil {
-		businessFail(w, r, err)
-		return
-	}
-	groups, err := s.App.ListGroups(user)
+	// 一次扫描出文件与分组：两边来自同一棵目录树，也省掉一次整树遍历。
+	snapshot, err := s.App.Snapshot(currentUser(r))
 	if err != nil {
 		businessFail(w, r, err)
 		return
 	}
 	httpx.Write(w, http.StatusOK, map[string]any{
-		"files":  files,
-		"groups": groups,
+		"files":  snapshot.Files,
+		"groups": snapshot.Groups,
 	})
 }
 
@@ -134,11 +129,42 @@ func downloadRelPath(escapedPath string) (string, bool) {
 	return strings.Join(segments, "/"), true
 }
 
+// downloadWriteIdleTimeout 是下载响应的写空闲上限：客户端长时间不读响应体时断开连接，
+// 把闸门槽位让出来。正常下载每次写入都会刷新这个 deadline。
+const downloadWriteIdleTimeout = 5 * time.Minute
+
 // serveDownload 发附件。http.ServeContent 负责 Range / HEAD / Content-Length。
 func serveDownload(w http.ResponseWriter, r *http.Request, download *app.DownloadedFile) {
+	w = newIdleTimeoutWriter(w)
 	header := w.Header()
 	header.Set("Content-Type", "application/octet-stream")
 	// FormatMediaType 对非 ASCII 文件名自动改走 RFC 2231 的 filename* 形式。
 	header.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": download.Name}))
 	http.ServeContent(w, r, download.Name, download.ModTime, download.ReadSeekCloser)
+}
+
+// idleTimeoutWriter 在每次写入前把写 deadline 推到 downloadWriteIdleTimeout 之后：
+// 慢客户端不读响应体时写调用超时返回，连接被断开、槽位释放；正常下载则每次写都刷新。
+// 不支持 SetWriteDeadline 的实现（测试里的 ResponseRecorder）忽略即可。
+type idleTimeoutWriter struct {
+	w    http.ResponseWriter
+	rc   *http.ResponseController
+	idle time.Duration
+}
+
+func newIdleTimeoutWriter(w http.ResponseWriter) http.ResponseWriter {
+	return &idleTimeoutWriter{w: w, rc: http.NewResponseController(w), idle: downloadWriteIdleTimeout}
+}
+
+func (d *idleTimeoutWriter) Header() http.Header {
+	return d.w.Header()
+}
+
+func (d *idleTimeoutWriter) WriteHeader(status int) {
+	d.w.WriteHeader(status)
+}
+
+func (d *idleTimeoutWriter) Write(p []byte) (int, error) {
+	_ = d.rc.SetWriteDeadline(time.Now().Add(d.idle))
+	return d.w.Write(p)
 }

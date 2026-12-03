@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -13,28 +14,42 @@ import (
 	"file-share/core"
 )
 
-// ListFiles 返回当前用户可见范围内的全部文件，带上该用户自己的收藏标记。
-func (a *App) ListFiles(user User) ([]File, error) {
+// Snapshot 是一次扫描得到的文件与分组：同一次响应里的两边来自同一棵目录树。
+type Snapshot struct {
+	Files  []File
+	Groups []Group
+}
+
+// Snapshot 返回当前用户可见范围内的全部文件与分组，文件带上该用户自己的收藏标记。
+func (a *App) Snapshot(user User) (Snapshot, error) {
 	snapshot, err := a.scan(user)
 	if err != nil {
 		slog.Error("scan files failed", slog.Any("error", err))
-		return nil, core.Fail(http.StatusInternalServerError, "store.files")
+		return Snapshot{}, core.Fail(http.StatusInternalServerError, "store.files")
 	}
 	favorites := a.favoritesFor(user).All()
-	for i := range snapshot.files {
-		snapshot.files[i].IsFavorite = favorites[snapshot.files[i].ID]
+	for i := range snapshot.Files {
+		snapshot.Files[i].IsFavorite = favorites[snapshot.Files[i].ID]
 	}
-	return snapshot.files, nil
+	return snapshot, nil
+}
+
+// ListFiles 返回当前用户可见范围内的全部文件，带上该用户自己的收藏标记。
+func (a *App) ListFiles(user User) ([]File, error) {
+	snapshot, err := a.Snapshot(user)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.Files, nil
 }
 
 // ListGroups 返回当前用户可见范围内的全部分组（含空目录），按父路径与名称排序。
 func (a *App) ListGroups(user User) ([]Group, error) {
-	snapshot, err := a.scan(user)
+	snapshot, err := a.Snapshot(user)
 	if err != nil {
-		slog.Error("scan groups failed", slog.Any("error", err))
-		return nil, core.Fail(http.StatusInternalServerError, "store.groups")
+		return nil, err
 	}
-	return snapshot.groups, nil
+	return snapshot.Groups, nil
 }
 
 // DownloadedFile 是一次下载打开的文件：ServeContent 需要可 Seek 的句柄与元数据。
@@ -80,9 +95,12 @@ func (a *App) issueSignedURL(user User, rel string, ttl time.Duration) (string, 
 	if !user.Visible(rel) {
 		return "", fileFailure(ErrNotFound)
 	}
-	if _, _, err := openFile(a.files, rel); err != nil {
+	// 只做存在性检查：拿到的句柄必须立刻关掉，否则每次签 URL 都泄漏一个 fd。
+	file, _, err := openFile(a.files, rel)
+	if err != nil {
 		return "", fileFailure(err)
 	}
+	file.Close()
 	exp := core.SignedURLExpiry(time.Now(), ttl)
 	return a.signurl.SignedURL(escapedDownloadPath(rel), exp), nil
 }
@@ -126,13 +144,16 @@ func escapedDownloadPath(rel string) string {
 	return "/s/" + strings.Join(segments, "/")
 }
 
-// fileFailure 把只读目录的错误翻译成对外错误：不存在 404、路径非法 400、其余 500。
+// fileFailure 把只读目录的错误翻译成对外错误：不存在 404、路径非法 400、
+// 无读权限 403、其余 500。
 func fileFailure(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return core.Fail(http.StatusNotFound, "file.not-found")
 	case errors.Is(err, ErrInvalidPath):
 		return core.Fail(http.StatusBadRequest, "file.invalid-path")
+	case errors.Is(err, fs.ErrPermission):
+		return core.Fail(http.StatusForbidden, "file.forbidden")
 	}
 	return err
 }

@@ -67,33 +67,39 @@ func (f *Favorites) All() map[string]bool {
 
 // Toggle 切换一个路径的收藏状态，返回切换后的状态。
 // 路径不校验存在性：收藏记录与只读目录解耦，指向不存在文件的记录读取时忽略。
+// 先写盘、写成功后再提交内存：写盘失败时接口回 500，内存状态必须保持原样。
 func (f *Favorites) Toggle(rel string) (bool, error) {
 	if err := validateRelPath(rel); err != nil {
 		return false, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.paths[rel]; ok {
-		delete(f.paths, rel)
-	} else {
-		f.paths[rel] = struct{}{}
+	next := make(map[string]struct{}, len(f.paths)+1)
+	for item := range f.paths {
+		next[item] = struct{}{}
 	}
-	if err := f.saveLocked(); err != nil {
+	_, existed := next[rel]
+	if existed {
+		delete(next, rel)
+	} else {
+		next[rel] = struct{}{}
+	}
+	if err := f.saveLocked(next); err != nil {
 		return false, err
 	}
-	_, ok := f.paths[rel]
-	return ok, nil
+	f.paths = next
+	return !existed, nil
 }
 
 // saveLocked 原子写 favorites.json：先写临时文件再 rename，避免读到写了一半的文件。
 // 调用方必须已持有 f.mu。
-func (f *Favorites) saveLocked() error {
-	paths := make([]string, 0, len(f.paths))
-	for item := range f.paths {
-		paths = append(paths, item)
+func (f *Favorites) saveLocked(paths map[string]struct{}) error {
+	sorted := make([]string, 0, len(paths))
+	for item := range paths {
+		sorted = append(sorted, item)
 	}
-	sort.Strings(paths)
-	raw, err := json.Marshal(favoritesPayload{Paths: paths})
+	sort.Strings(sorted)
+	raw, err := json.Marshal(favoritesPayload{Paths: sorted})
 	if err != nil {
 		return err
 	}

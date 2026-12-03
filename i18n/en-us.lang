@@ -6,6 +6,7 @@
     "download.expired": "Download link expired",
     "download.invalid": "Download link is invalid or expired",
     "download.invalid-signature": "Invalid download signature",
+    "file.forbidden": "No permission to read this file",
     "file.invalid-path": "Invalid file path",
     "file.not-found": "File not found",
     "internal": "Internal server error",
