@@ -4,7 +4,7 @@
  *
  * 树只负责展示与交互，不发请求：展开 / 折叠与导航都通过事件交给 App。
  * 把 groups 拍平成带缩进深度的可见行，折叠的子树不渲染；第三层目录不再展开，
- * 更深目录从内容区进入。
+ * 更深目录从内容区进入。展开状态由 App 维护（默认全部折叠，按上次访问路径展开）。
  */
 import { computed } from "vue";
 
@@ -26,8 +26,8 @@ const props = defineProps<{
   viewKind: "root" | "recent" | "favorites" | "group";
   /** 当前文件夹路径（viewKind = group 时有效）。 */
   activePath: string;
-  /** 已折叠的文件夹路径（折叠后不渲染子级）。 */
-  folded: ReadonlySet<string>;
+  /** 已展开的文件夹路径（未展开的目录折叠，不渲染子级）。 */
+  expanded: ReadonlySet<string>;
   /** 侧栏底部的存储提示文案（空串表示不显示）。 */
   storageText: string;
   storageHint: string;
@@ -53,6 +53,13 @@ interface TreeRow {
 /** 侧栏最多显示的目录层数（含一级目录）。 */
 const MAX_TREE_DEPTH = 3;
 
+/** 当前目录在侧栏里的高亮行：深于三层时高亮第三层祖先。 */
+const activeRowPath = computed(() => {
+  if (props.viewKind !== "group") return "";
+  const segments = props.activePath.split("/");
+  return segments.length > MAX_TREE_DEPTH ? segments.slice(0, MAX_TREE_DEPTH).join("/") : props.activePath;
+});
+
 /** 把分组树拍平成可见行：父级在前、子级紧随其后；折叠的子树整段跳过。 */
 const rows = computed<TreeRow[]>(() => {
   const byParent = new Map<string, GroupItem[]>();
@@ -66,7 +73,7 @@ const rows = computed<TreeRow[]>(() => {
     for (const group of byParent.get(parent) ?? []) {
       // 到达最深层时不再渲染子级，也就没有可展开的箭头
       const children = depth + 1 < MAX_TREE_DEPTH ? (byParent.get(group.path) ?? []) : [];
-      const folded = props.folded.has(group.path);
+      const folded = !props.expanded.has(group.path);
       result.push({ group, depth, hasChildren: children.length > 0, folded });
       if (children.length > 0 && !folded) walk(group.path, depth + 1);
     }
@@ -125,7 +132,7 @@ function countOf(path: string): number {
         v-for="row in rows"
         :key="row.group.path"
         class="node is-group"
-        :class="{ active: viewKind === 'group' && activePath === row.group.path }"
+        :class="{ active: viewKind === 'group' && activeRowPath === row.group.path }"
         :style="{ paddingLeft: `${2 + row.depth * 16}px` }"
         role="treeitem"
         :aria-expanded="row.hasChildren ? !row.folded : undefined"

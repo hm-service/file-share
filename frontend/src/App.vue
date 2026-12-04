@@ -10,7 +10,7 @@
  * 切换视图用 pushState 进历史，前进 / 后退与直接打开链接都通过 routes.ts 还原；搜索词写在 `?q=` 里。
  *
  * 列表数据只在这里维护；每次操作成功后重新拉一次列表，保持与服务端一致。
- * 目录树的展开 / 折叠状态存 localStorage，刷新后保持。
+ * 目录树默认全部折叠，不保存展开状态；打开页面时只按上次访问路径展开其祖先链。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
@@ -28,7 +28,7 @@ import type { DirEntry, FileItem, GroupItem, StorageInfo, UserInfo } from "@/typ
 /** 「最近」最多列这么多条；搜索时不受限制。 */
 const RECENT_LIMIT = 20;
 const SEARCH_PARAM = "q";
-const FOLDED_KEY = "file-share.folded-folders";
+const LAST_PATH_KEY = "file-share.last-path";
 
 /* ---------- 数据 ---------- */
 
@@ -142,49 +142,64 @@ const viewCrumb = computed(() => {
 /** 当前视图的「全部下载」提示：下载当前可见文件（搜索结果 / 收藏 / 目录）。 */
 const downloadAllCount = computed(() => visibleFiles.value.length);
 
-/* ---------- 侧栏折叠状态 ---------- */
+/* ---------- 侧栏展开状态 ---------- */
 
-function loadFolded(): Set<string> | null {
+function loadLastPath(): string | null {
   try {
-    const raw = localStorage.getItem(FOLDED_KEY);
-    if (raw === null) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
+    return localStorage.getItem(LAST_PATH_KEY);
   } catch {
     return null;
   }
 }
 
-function saveFolded(next: Set<string>): void {
+/** 只记上次访问的视图路径：展开状态不落本地，刷新后重新按这条路径展开。 */
+function saveLastPath(): void {
   try {
-    localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]));
+    localStorage.setItem(LAST_PATH_KEY, viewPath(view.value));
   } catch {
     /* 存不下就只在本次会话里生效 */
   }
 }
 
-const storedFolded = loadFolded();
-const folded = ref<Set<string>>(storedFolded ?? new Set());
-let foldedInitialized = storedFolded !== null;
-
-/** 默认只展开到第二级：二级目录全部折叠，三级不占侧栏空间；用户展开后会记住自己的选择。 */
-function applyDefaultFolded(): void {
-  if (foldedInitialized) return;
-  foldedInitialized = true;
-  const next = new Set(
-    groups.value.filter((group) => group.path.split("/").length === 2).map((group) => group.path),
-  );
-  folded.value = next;
-  saveFolded(next);
+/** 路径的各级前缀（不含自身）：展开后正好让该目录可见。 */
+function ancestorsOf(path: string): Set<string> {
+  const segments = path.split("/");
+  const expanded = new Set<string>();
+  for (let depth = 1; depth < segments.length; depth += 1) {
+    expanded.add(segments.slice(0, depth).join("/"));
+  }
+  return expanded;
 }
 
-/** 只切换折叠状态：窄屏抽屉保持打开，让用户看到展开 / 收起的结果。 */
+/** 上次访问路径是文件夹时返回其路径；快捷入口与根目录返回 null。 */
+function groupFromStoredPath(raw: string | null): string | null {
+  const parsed = raw ? viewFromPath(raw) : null;
+  return parsed?.kind === "group" ? parsed.group : null;
+}
+
+/** 默认全部折叠：只展开当前目录（深链接）或上次访问目录的祖先链。 */
+function initialExpanded(): Set<string> {
+  const current = viewFromPath(location.pathname);
+  const target = current?.kind === "group" ? current.group : groupFromStoredPath(loadLastPath());
+  return target ? ancestorsOf(target) : new Set();
+}
+
+const expanded = ref<Set<string>>(initialExpanded());
+
+/** 只切换展开状态：窄屏抽屉保持打开，让用户看到展开 / 收起的结果。 */
 function toggleFolder(path: string): void {
-  const next = new Set(folded.value);
+  const next = new Set(expanded.value);
   if (next.has(path)) next.delete(path);
   else next.add(path);
-  folded.value = next;
-  saveFolded(next);
+  expanded.value = next;
+}
+
+/** 进入文件夹时展开其祖先链，保证当前目录在侧栏里可见；展开状态仍不落本地。 */
+function revealCurrentFolder(next: View): void {
+  if (next.kind !== "group") return;
+  const current = new Set(expanded.value);
+  for (const ancestor of ancestorsOf(next.group)) current.add(ancestor);
+  if (current.size !== expanded.value.size) expanded.value = current;
 }
 
 /* ---------- 地址栏 ---------- */
@@ -237,6 +252,14 @@ function validateView(): void {
 }
 
 watch([query, view], () => syncLocation("replace"));
+watch(
+  view,
+  (next) => {
+    saveLastPath();
+    revealCurrentFolder(next);
+  },
+  { immediate: true },
+);
 
 function showRoot(): void {
   applyView({ kind: "root" });
@@ -327,7 +350,6 @@ async function refresh(): Promise<void> {
     files.value = payload.files;
     groups.value = payload.groups;
     loadError.value = "";
-    applyDefaultFolded();
     validateView();
   } catch (error) {
     if (seq !== refreshSeq || isUnauthorized(error)) return;
@@ -575,7 +597,7 @@ onBeforeUnmount(() => {
           :can-favorite="canFavorite"
           :view-kind="viewKind"
           :active-path="currentPath"
-          :folded="folded"
+          :expanded="expanded"
           :storage-text="storageText"
           :storage-hint="storageHint"
           :storage-healthy="storageHealthy"
