@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 侧栏：快捷入口（最近 / 收藏） + 文件夹树（任意深度）。
+ * 侧栏：快捷入口（最近 / 收藏） + 文件夹树（至多三层）。
  *
  * 树只负责展示与交互，不发请求：展开 / 折叠与导航都通过事件交给 App。
- * 目录深度不限制：把 groups 拍平成带缩进深度的可见行，折叠的子树不渲染。
+ * 把 groups 拍平成带缩进深度的可见行，折叠的子树不渲染；第三层目录不再展开，
+ * 更深目录从内容区进入。
  */
 import { computed } from "vue";
 
@@ -49,6 +50,9 @@ interface TreeRow {
   folded: boolean;
 }
 
+/** 侧栏最多显示的目录层数（含一级目录）。 */
+const MAX_TREE_DEPTH = 3;
+
 /** 把分组树拍平成可见行：父级在前、子级紧随其后；折叠的子树整段跳过。 */
 const rows = computed<TreeRow[]>(() => {
   const byParent = new Map<string, GroupItem[]>();
@@ -60,7 +64,8 @@ const rows = computed<TreeRow[]>(() => {
   const result: TreeRow[] = [];
   const walk = (parent: string, depth: number): void => {
     for (const group of byParent.get(parent) ?? []) {
-      const children = byParent.get(group.path) ?? [];
+      // 到达最深层时不再渲染子级，也就没有可展开的箭头
+      const children = depth + 1 < MAX_TREE_DEPTH ? (byParent.get(group.path) ?? []) : [];
       const folded = props.folded.has(group.path);
       result.push({ group, depth, hasChildren: children.length > 0, folded });
       if (children.length > 0 && !folded) walk(group.path, depth + 1);
