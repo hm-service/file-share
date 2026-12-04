@@ -15,8 +15,7 @@ import (
 
 // Permission 是一位权限：read 覆盖浏览、下载与分享，fav 覆盖收藏。
 //
-// 权限用位表示，一个用户可以同时拥有多位；YAML 里仍然写成 ["read", "fav"] 这样的数组，
-// 与 SeaweedFS 的 s3 config 的动作数组一致。
+// 权限用位表示，一个用户可以同时拥有多位；YAML 里写成 ["read", "fav"] 这样的数组。
 type Permission uint8
 
 const (
@@ -60,7 +59,7 @@ type User struct {
 // Can 报告该用户是否拥有 required 权限。
 func (u User) Can(required Permission) bool { return u.Permissions.Has(required) }
 
-// usersFile 是 YAML 的顶层结构：与 s3 config 一样是「身份列表」。
+// usersFile 是 YAML 的顶层结构：一份身份列表。
 type usersFile struct {
 	Users []userEntry `yaml:"users"`
 }

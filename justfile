@@ -19,7 +19,7 @@ default:
 frontend:
     cd frontend && pnpm install --frozen-lockfile && pnpm build
 
-# 造占位 frontend/dist/STUB，让 go:embed 能编译；占位版跑起来 / 是 404、/readyz 是 503
+# 造占位 frontend/dist/STUB，让 go:embed 能编译（测试不需要真前端，页面路由在占位版下 404）
 frontend-stub:
     @mkdir -p frontend/dist
     @test -f frontend/dist/index.html || touch frontend/dist/STUB
@@ -106,11 +106,9 @@ stop:
     echo "5 秒后端口 $port 仍在监听；未强杀，请自行检查" >&2
     exit 1
 
-# 清掉构建产物与万一落在仓库里的 Go 缓存
+# 清掉构建产物
 clean:
-    rm -rf {{ DIST }} .go-build
-    chmod -R u+w .go-mod-cache 2>/dev/null || true
-    rm -rf .go-mod-cache
+    rm -rf {{ DIST }}
 
 # 提交并推送：just push "提交信息"
 push message:

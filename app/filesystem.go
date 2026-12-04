@@ -174,7 +174,7 @@ func lessName(a, b string) bool {
 }
 
 // validateRelPath 校验外部传入的相对路径：拒绝绝对路径、反斜杠、空段与 "." / ".."。
-// 点开头的文件与目录是普通数据（不再隐藏），只有 "." / ".." 这两个特殊段被拒绝。
+// 点开头的文件与目录是普通数据，只有 "." / ".." 这两个特殊段被拒绝。
 func validateRelPath(rel string) error {
 	if rel == "" || rel == "." {
 		return ErrInvalidPath

@@ -3,7 +3,7 @@
  *
  * 各组件自己的样式写在组件内的 <style scoped> 里：
  * App.vue（外壳 / 侧栏 / 主区域 / 空状态）、LoginPage.vue（登录页）、
- * components/（文件列表、文件行、上传坞、语言切换、对话框）。
+ * components/（文件列表、文件行、语言切换、对话框）。
  *
  * 这里保留的几样东西：
  *   - 主题变量与重置（:root、body、按钮 / 输入框 / 段落等默认值）
@@ -153,12 +153,6 @@ ul {
   scrollbar-width: thin;
 }
 
-/* 分组菜单：项数不定，整张菜单滚动 */
-.row-menu.is-scroll {
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
 .row-menu-item {
   display: flex;
   align-items: center;
@@ -184,48 +178,6 @@ ul {
   background: none;
 }
 
-.row-menu-item.is-new {
-  color: var(--accent-strong);
-}
-
-.row-menu-item.is-danger {
-  color: var(--rose);
-}
-
-.row-menu-item.is-danger:hover {
-  background: var(--rose-soft);
-}
-
-/* 二级 / 三级分组在菜单里逐层缩进，和分组层级保持一致 */
-.row-menu-item.is-child {
-  padding-left: 26px;
-}
-
-.row-menu-item.is-grandchild {
-  padding-left: 42px;
-}
-
-.row-menu-title {
-  padding: 4px 8px 2px;
-  color: var(--ink-3);
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
-
-.row-menu-check {
-  display: inline-flex;
-  flex: 0 0 auto;
-  width: 15px;
-  color: var(--accent);
-}
-
-.row-menu-check svg {
-  display: block;
-  width: 14px;
-  height: 14px;
-}
-
 .row-menu-icon {
   display: inline-flex;
   flex: 0 0 auto;
@@ -244,15 +196,9 @@ ul {
   white-space: nowrap;
 }
 
-.row-menu-sep {
-  margin: 4px 2px;
-  border-top: 1px solid var(--line);
-}
-
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
   }
 }
-

@@ -57,8 +57,8 @@ users:
     permissions: [read, fav]
     access: ["/"]
 EOF
-export SESSION_SIGNING_KEY=change_me_please_1234567890  # 32-128 位 [A-Za-z0-9_]
-export URL_SIGNATURE_KEY=change_me_please_0987654321   # 32-128 位 [A-Za-z0-9_]
+export SESSION_SIGNING_KEY=change_me_please_0123456789abcdef  # 32-128 位 [A-Za-z0-9_]
+export URL_SIGNATURE_KEY=change_me_please_9876543210abcdef    # 32-128 位 [A-Za-z0-9_]
 export READYZ_TOKEN=optional_readyz_token              # 可选
 just run
 ```
@@ -139,11 +139,10 @@ Environment=FILES_DIR=/mnt/share
 
 **下载与分享**：页面内下载先调用 `/api/download-url` 换一个 10 分钟有效的 `/s/...` 地址，
 再让浏览器导航下载（流式、可续传、原生进度都在浏览器侧）。「复制分享链接（10 分钟）」签
-`ttl=600`，「复制分享链接（24 小时）」签 `ttl=86400`；接口接受 `ttl` 省略、`"10m"` 或 `"600"`
-（10 分钟）与 `"24h"` 或 `"86400"`（24 小时），其它值返回 400。
+`ttl="10m"`，「复制分享链接（24 小时）」签 `ttl="24h"`；其它值返回 400。
 路径里的中文、空格、括号按逐段百分号编码，签名覆盖的就是这个转义路径。
 
-## 数据与升级
+## 数据
 
 ```
 DATA_DIR/
@@ -152,23 +151,11 @@ DATA_DIR/
 FILES_DIR/         只读数据目录：SMB 共享的内容，应用只扫描不修改
 ```
 
-- 不再有 SQLite、blob 目录与上传暂存；只读视图不保存文件内容。
+- 只读视图不保存文件内容：文件始终留在只读数据目录（SMB 共享）里。
 - 收藏记录与文件解耦：SMB 侧删掉文件后收藏记录仍在，读取时自然匹配不到、不显示。
-- 升级前备份 `DATA_DIR`（用户表与收藏）即可；只读数据目录本身由 SMB 共享负责备份。
+- 备份 `DATA_DIR`（用户表与收藏）即可；只读数据目录本身由 SMB 共享负责备份。
 - `recent` 与 `favorites` 是保留的一级路径：数据目录里同名的顶级目录不会出现在列表里
   （已知限制，只读视图不改数据目录）。
-
-从旧版本升级时，旧布局不会被自动迁移：
-
-| 旧内容 | 处理 |
-| --- | --- |
-| 全局 `DATA_DIR/favorites.json` | 不再读取；需手工拆成每用户 `DATA_DIR/favorites/<用户名>.json` |
-| `DATA_DIR/blobs/`、`DATA_DIR/files.db` | 旧 blob / SQLite 数据，可清理 |
-| `S3_*`、`MAX_FILE_SIZE` 等环境变量 | 已移除，按新环境变量表重配 |
-| `FILES_DIR` | 新增必配项，指向只读数据目录 |
-
-启动时若在 `DATA_DIR` 里检测到 `favorites.json`、`blobs/`、`files.db` 或 `favorite.json`，
-日志会打一条 WARN 提示旧布局，应用不做自动迁移。
 
 ## 目录结构
 

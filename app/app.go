@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -61,7 +60,6 @@ func Open(cfg Config) (*App, error) {
 	if err := prepareDataDir(cfg.DataDir); err != nil {
 		return nil, err
 	}
-	warnLegacyLayout(cfg.DataDir)
 	if err := checkFilesDir(cfg.FilesDir); err != nil {
 		return nil, err
 	}
@@ -149,30 +147,6 @@ func prepareDataDir(dataDir string) error {
 		return fmt.Errorf("remove DATA_DIR probe: %w", err)
 	}
 	return nil
-}
-
-// warnLegacyLayout 检查 DATA_DIR 里是否残留旧版本的布局：只读视图不再读取它们，
-// 静默忽略会让升级方以为数据丢了 —— 每个命中打一条 WARN，提示按 README 迁移或清理。
-// 返回命中的路径，便于测试与调用方汇总。
-func warnLegacyLayout(dataDir string) []string {
-	legacy := []struct {
-		name string
-		hint string
-	}{
-		{"favorites.json", "global favorites file from the blob era; migrate each user's list to favorites/<user>.json"},
-		{"blobs", "blob dir from the upload era; no longer used and safe to delete"},
-		{"files.db", "SQLite database from the Python era; no longer used"},
-		{"favorite.json", "favorites file from the Python era; no longer used"},
-	}
-	var found []string
-	for _, item := range legacy {
-		target := filepath.Join(dataDir, item.name)
-		if _, err := os.Lstat(target); err == nil {
-			slog.Warn("legacy data layout detected", slog.String("path", target), slog.String("hint", item.hint))
-			found = append(found, target)
-		}
-	}
-	return found
 }
 
 // checkFilesDir 确认只读数据目录存在、是目录且当前进程可读。

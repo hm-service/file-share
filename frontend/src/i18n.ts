@@ -71,7 +71,7 @@ export type MessageKey =
   | "action.logout"
   | "column.name"
   | "column.size"
-  | "column.uploaded"
+  | "column.modified"
   | "column.actions"
   | "file.detail.title"
   | "file.detail.size"

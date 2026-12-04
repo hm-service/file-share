@@ -57,6 +57,25 @@ func userByName(t *testing.T, instance *App, name string) User {
 	return user
 }
 
+// listFiles / listGroups 是测试视角的薄封装：从同一份 Snapshot 里取半边。
+func listFiles(t *testing.T, instance *App, user User) ([]File, error) {
+	t.Helper()
+	snapshot, err := instance.Snapshot(user)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.Files, nil
+}
+
+func listGroups(t *testing.T, instance *App, user User) ([]Group, error) {
+	t.Helper()
+	snapshot, err := instance.Snapshot(user)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.Groups, nil
+}
+
 func writeTestFile(t *testing.T, instance *App, rel, content string) {
 	t.Helper()
 	full := filepath.Join(instance.Config.FilesDir, filepath.FromSlash(rel))
@@ -78,9 +97,9 @@ func TestScanListsFilesAndGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files, err := instance.ListFiles(tester)
+	files, err := listFiles(t, instance, tester)
 	if err != nil {
-		t.Fatalf("ListFiles() 报错: %v", err)
+		t.Fatalf("listFiles() 报错: %v", err)
 	}
 	if len(files) != 3 {
 		t.Fatalf("文件数 = %d，想要 3: %+v", len(files), files)
@@ -101,9 +120,9 @@ func TestScanListsFilesAndGroups(t *testing.T) {
 		t.Errorf("记录字段不对: %+v", docFile)
 	}
 
-	groups, err := instance.ListGroups(tester)
+	groups, err := listGroups(t, instance, tester)
 	if err != nil {
-		t.Fatalf("ListGroups() 报错: %v", err)
+		t.Fatalf("listGroups() 报错: %v", err)
 	}
 	paths := map[string]bool{}
 	for _, group := range groups {
@@ -116,7 +135,7 @@ func TestScanListsFilesAndGroups(t *testing.T) {
 	}
 	// 目录深度不限制：三级目录也要出现。
 	writeTestFile(t, instance, "a/b/c/d/deep.txt", "deep")
-	groups, err = instance.ListGroups(tester)
+	groups, err = listGroups(t, instance, tester)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +160,7 @@ func TestViewerSeesOnlyAuthorizedPaths(t *testing.T) {
 	writeTestFile(t, instance, "根目录.txt", "root")
 
 	viewer := userByName(t, instance, "viewer")
-	files, err := instance.ListFiles(viewer)
+	files, err := listFiles(t, instance, viewer)
 	if err != nil {
 		t.Fatalf("ListFiles(viewer) 报错: %v", err)
 	}
@@ -152,7 +171,7 @@ func TestViewerSeesOnlyAuthorizedPaths(t *testing.T) {
 	if len(files) != 2 || ids[0] != "目录A/说明.md" || ids[1] != "目录A/子目录/inside.txt" {
 		t.Errorf("受限用户文件列表 = %v，想要 目录A 下的完整路径", ids)
 	}
-	groups, err := instance.ListGroups(viewer)
+	groups, err := listGroups(t, instance, viewer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +196,7 @@ func TestViewerSeesOnlyAuthorizedPaths(t *testing.T) {
 	}
 	// 管理员视角仍然是整个数据目录。
 	tester := userByName(t, instance, "tester")
-	adminFiles, err := instance.ListFiles(tester)
+	adminFiles, err := listFiles(t, instance, tester)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +233,7 @@ func TestAccessKeepsAncestorChain(t *testing.T) {
 	writeTestFile(t, instance, "a/b/x.txt", "x")
 	writeTestFile(t, instance, "a/c/y.txt", "y")
 
-	groups, err := instance.ListGroups(deep)
+	groups, err := listGroups(t, instance, deep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +244,7 @@ func TestAccessKeepsAncestorChain(t *testing.T) {
 	if len(groups) != 2 || paths[0] != "a" || paths[1] != "a/b" {
 		t.Errorf("分组 = %v，想要 [a a/b]（祖先链保留、兄弟不出现）", paths)
 	}
-	files, err := instance.ListFiles(deep)
+	files, err := listFiles(t, instance, deep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +281,7 @@ func TestMultiAccessUnion(t *testing.T) {
 	writeTestFile(t, instance, "目录B/b.txt", "b")
 	writeTestFile(t, instance, "目录C/c.txt", "c")
 
-	files, err := instance.ListFiles(multi)
+	files, err := listFiles(t, instance, multi)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +310,7 @@ func TestScanIncludesHiddenAndSkipsSymlinks(t *testing.T) {
 		filepath.Join(instance.Config.FilesDir, "链接.txt")); err != nil {
 		t.Skipf("文件系统不支持符号链接: %v", err)
 	}
-	files, err := instance.ListFiles(tester)
+	files, err := listFiles(t, instance, tester)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +329,7 @@ func TestScanIncludesHiddenAndSkipsSymlinks(t *testing.T) {
 	if len(files) != 4 {
 		t.Errorf("文件数 = %d，想要 4: %+v", len(files), files)
 	}
-	groups, err := instance.ListGroups(tester)
+	groups, err := listGroups(t, instance, tester)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +517,7 @@ func TestFavoritesIsolatedPerUser(t *testing.T) {
 	if _, err := instance.ToggleFavorite(viewer, "目录A/说明.md"); err != nil {
 		t.Fatal(err)
 	}
-	viewerFiles, err := instance.ListFiles(viewer)
+	viewerFiles, err := listFiles(t, instance, viewer)
 	if err != nil {
 		t.Fatal(err)
 	}

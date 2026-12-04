@@ -12,6 +12,7 @@ on:
             - "LICENSE"
             - "README.md"
             - "docs/**"
+            - "code-reviews/**"
             - ".gitignore"
     workflow_dispatch:
 

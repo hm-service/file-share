@@ -51,7 +51,7 @@ func (s *Server) handleDownloadURL(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleShareLink 签一条 ttl 内有效的分享链接：对方免登录即可下载，签名不对或过期
-// 一律按「链接无效」处理。ttl 只认默认档与 24 小时档（见 shareLinkTTL），其它值直接 400。
+// 一律按「链接无效」处理。ttl 只认 10 分钟与 24 小时两档（见 shareLinkTTL），其它值直接 400。
 func (s *Server) handleShareLink(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		Path string `json:"path"`
@@ -73,13 +73,13 @@ func (s *Server) handleShareLink(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, http.StatusOK, map[string]any{"url": link})
 }
 
-// shareLinkTTL 把 ttl 换成有效期：不传走默认 10 分钟，只额外认 24 小时档。
+// shareLinkTTL 把 ttl 换成有效期：只有 10 分钟与 24 小时两档。
 // 不接受任意秒数 —— 分享链接的有效期是产品决定，不该由调用方随手拉长或缩短。
 func shareLinkTTL(raw string) (time.Duration, bool) {
 	switch raw {
-	case "", "10m", "600":
+	case "10m":
 		return core.SignedURLTTL, true
-	case "24h", "86400":
+	case "24h":
 		return core.ShareLinkTTL24h, true
 	}
 	return 0, false

@@ -35,7 +35,7 @@ const emit = defineEmits<{
     <div class="table-head" role="row">
       <span class="head-name">{{ t("column.name") }}</span>
       <span>{{ t("column.size") }}</span>
-      <span>{{ t("column.uploaded") }}</span>
+      <span>{{ t("column.modified") }}</span>
       <span class="head-actions">{{ t("column.actions") }}</span>
     </div>
 

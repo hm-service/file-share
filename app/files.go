@@ -34,24 +34,6 @@ func (a *App) Snapshot(user User) (Snapshot, error) {
 	return snapshot, nil
 }
 
-// ListFiles 返回当前用户可见范围内的全部文件，带上该用户自己的收藏标记。
-func (a *App) ListFiles(user User) ([]File, error) {
-	snapshot, err := a.Snapshot(user)
-	if err != nil {
-		return nil, err
-	}
-	return snapshot.Files, nil
-}
-
-// ListGroups 返回当前用户可见范围内的全部分组（含空目录），按父路径与名称排序。
-func (a *App) ListGroups(user User) ([]Group, error) {
-	snapshot, err := a.Snapshot(user)
-	if err != nil {
-		return nil, err
-	}
-	return snapshot.Groups, nil
-}
-
 // DownloadedFile 是一次下载打开的文件：ServeContent 需要可 Seek 的句柄与元数据。
 type DownloadedFile struct {
 	Name    string
