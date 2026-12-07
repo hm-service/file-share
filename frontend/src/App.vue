@@ -517,6 +517,11 @@ async function onPullEnd(): Promise<void> {
   }
 }
 
+/** 桌面端刷新按钮：与下拉刷新同一套动作，列表与存储状态一起重拉。 */
+function onRefresh(): void {
+  void Promise.all([refresh(), loadStorage()]);
+}
+
 onMounted(() => {
   window.addEventListener("popstate", syncViewFromLocation);
   window.addEventListener("resize", onWindowResize);
@@ -677,6 +682,19 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="toolbar-right">
+            <!-- 桌面端手动刷新：窄屏用下拉手势，这里给一个显式入口 -->
+            <button
+              v-if="!isNarrow"
+              type="button"
+              class="icon-btn refresh"
+              :class="{ 'is-busy': refreshing }"
+              :title="t('action.refresh')"
+              :aria-label="t('action.refresh')"
+              :disabled="refreshing"
+              v-html="ICONS.refresh"
+              @click="onRefresh"
+            ></button>
+
             <span class="meta">
               <template v-if="searching">{{ t("content.search-count", { count: visibleFiles.length }) }}</template>
               <template v-else-if="viewKind === 'group'">
@@ -929,6 +947,27 @@ onBeforeUnmount(() => {
 .icon-btn:hover {
   background: var(--surface-2);
   color: var(--ink);
+}
+
+.icon-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.icon-btn:disabled:hover {
+  background: none;
+  color: var(--ink-3);
+}
+
+/* 刷新请求进行中：图标保持旋转，避免用户以为没点上 */
+.icon-btn.is-busy:deep(svg) {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ---------- 两栏布局 ---------- */

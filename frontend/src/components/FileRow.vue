@@ -3,11 +3,11 @@
  * 列表里的一行文件：类型图标 + 名称/大小/时间 + 操作区，单行排布。
  *
  * 文件名是详情入口：点开 FileDetailDialog 看大小、时间与所在目录并直接下载。
- * 行内只留「下载、分享链接、收藏、更多」四个按钮：分享链接单独开按钮（默认 10 分钟档），
- * 「更多」菜单里再给一档 24 小时有效的分享链接。
+ * 行内只留「下载、分享、收藏」三个按钮：分享按钮单击展开菜单，按「链接 / curl / wget」
+ * 三组各给 10 分钟与 24 小时两档；curl / wget 直接给可粘贴执行的下载命令。
  *
- * 分享链接先向服务端签一个地址，再复制带签名的绝对地址：签名请求中按钮禁用，
- * 成功后短暂显示勾；签名失败交给父组件统一提示。
+ * 分享先向服务端签一个地址，再复制带签名的绝对地址（或由它拼出的命令）：请求中菜单项禁用，
+ * 成功后分享按钮短暂显示勾；签名失败交给父组件统一提示。
  * navigator.clipboard 在 HTTP 部署下不存在或不可写，所以有 textarea + execCommand 兜底。
  *
  * 菜单用 Teleport 挂到 body：列表卡片有 overflow 裁剪，绝对定位的下拉菜单会被切掉；
@@ -18,7 +18,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { createShareLink, type ShareLinkTTL } from "@/api";
 import { formatSize, formatTime } from "@/format";
 import { ICONS, typeIcons, type FileKind } from "@/icons";
-import { t } from "@/i18n";
+import { t, type MessageKey } from "@/i18n";
 import type { FileItem } from "@/types";
 
 import FileDetailDialog from "./FileDetailDialog.vue";
@@ -130,12 +130,41 @@ async function shareUrlOrReport(ttl: ShareLinkTTL): Promise<string | null> {
   }
 }
 
-/** 行内分享：签 10 分钟档 → 复制绝对地址 → 短暂显示勾。 */
-async function shareLink(ttl: ShareLinkTTL = 600): Promise<void> {
+/** 分享菜单里的复制形式：链接本身、curl 命令、wget 命令。 */
+type ShareKind = "link" | "curl" | "wget";
+
+/** 菜单按形式分三组，每组两档有效期。 */
+const SHARE_GROUPS: readonly { kind: ShareKind; label: MessageKey }[] = [
+  { kind: "link", label: "action.copy-link" },
+  { kind: "curl", label: "action.copy-curl" },
+  { kind: "wget", label: "action.copy-wget" },
+];
+
+const SHARE_TTLS: readonly { ttl: ShareLinkTTL; label: MessageKey }[] = [
+  { ttl: 600, label: "action.ttl-10m" },
+  { ttl: 86400, label: "action.ttl-24h" },
+];
+
+/** 按 POSIX shell 规则用单引号包住参数，文件名里的单引号转义成 '\''。 */
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** 复制内容：链接就是地址本身；curl / wget 给可直接粘贴执行的下载命令。 */
+function shareText(kind: ShareKind, url: string): string {
+  if (kind === "link") return url;
+  const target = shellQuote(url);
+  const name = shellQuote(props.file.filename);
+  return kind === "curl" ? `curl -fL -o ${name} ${target}` : `wget -O ${name} ${target}`;
+}
+
+/** 菜单项：签对应有效期 → 复制对应形式 → 关菜单并短暂显示勾。 */
+async function copyShare(kind: ShareKind, ttl: ShareLinkTTL): Promise<void> {
   if (sharing.value) return;
+  closeMenu();
   const url = await shareUrlOrReport(ttl);
   if (url === null) return;
-  if (!(await copyText(url))) {
+  if (!(await copyText(shareText(kind, url)))) {
     emit("error", new Error(t("error.copy")));
     return;
   }
@@ -146,11 +175,11 @@ async function shareLink(ttl: ShareLinkTTL = 600): Promise<void> {
   }, 1200);
 }
 
-/* ---------- 「更多」菜单 ---------- */
+/* ---------- 分享菜单 ---------- */
 
-// 宽高与 style.css 里 .row-menu 的 width / max-height 保持一致：这里先按上限估位置，
+// 宽高与全局 .row-menu 的 width / max-height 保持一致：这里先按上限估位置，
 // 渲染完成后再用真实高度校正一次（见 adjustMenuPosition）。
-const MENU = { width: 264, maxHeight: 440 };
+const MENU = { width: 188, maxHeight: 440 };
 
 const menuOpen = ref(false);
 const menuEl = ref<HTMLElement | null>(null);
@@ -206,7 +235,7 @@ function adjustMenuPosition(): void {
   };
 }
 
-/** 点按钮打开菜单：贴着触发按钮右下角，夹在视口内。 */
+/** 点分享按钮打开菜单：贴着触发按钮右下角，夹在视口内。 */
 function toggleMenu(event: MouseEvent): void {
   if (menuOpen.value) {
     closeMenu();
@@ -231,12 +260,6 @@ function toggleMenu(event: MouseEvent): void {
   window.addEventListener("resize", closeMenu);
   window.addEventListener("scroll", onWindowScroll, true);
   void nextTick(adjustMenuPosition);
-}
-
-/** 「更多」菜单里的分享链接：关菜单后走与行内按钮同一个签名复制流程，可选 10 分钟或 24 小时档。 */
-function chooseShareLink(ttl: ShareLinkTTL): void {
-  closeMenu();
-  void shareLink(ttl);
 }
 
 onBeforeUnmount(() => {
@@ -279,16 +302,17 @@ onBeforeUnmount(() => {
         @click="emit('download')"
       ></button>
 
-      <!-- 分享链接独立成按钮：签 10 分钟档的分享地址并复制绝对地址，请求中禁用 -->
+      <!-- 分享按钮：单击展开菜单，按「链接 / curl / wget」×「10 分钟 / 24 小时」复制 -->
       <button
         type="button"
         class="icon-btn link"
         :class="{ on: shared }"
-        :title="t('action.copy-link')"
-        :aria-label="t('action.copy-link')"
-        :disabled="sharing"
+        :title="shared ? t('action.copied') : t('action.share')"
+        :aria-label="shared ? t('action.copied') : t('action.share')"
+        aria-haspopup="menu"
+        :aria-expanded="menuOpen"
         v-html="shared ? ICONS.check : ICONS.link"
-        @click="shareLink(600)"
+        @click="toggleMenu"
       ></button>
 
       <button
@@ -302,49 +326,38 @@ onBeforeUnmount(() => {
         @click="emit('favorite')"
       ></button>
 
-      <button
-        type="button"
-        class="icon-btn more"
-        :class="{ on: menuOpen }"
-        :title="t('action.more')"
-        :aria-label="t('action.more')"
-        aria-haspopup="menu"
-        :aria-expanded="menuOpen"
-        v-html="ICONS.more"
-        @click="toggleMenu"
-      ></button>
     </div>
 
     <Teleport to="body">
       <div
         v-if="menuOpen"
         ref="menuEl"
-        class="row-menu"
+        class="row-menu share-menu"
         :style="menuStyle"
         role="menu"
-        :aria-label="t('action.more')"
+        :aria-label="t('action.share')"
       >
-        <button
-          type="button"
-          class="row-menu-item"
-          role="menuitem"
-          :disabled="sharing"
-          @click="chooseShareLink(600)"
+        <div
+          v-for="group in SHARE_GROUPS"
+          :key="group.kind"
+          class="share-group"
+          role="group"
+          :aria-label="t(group.label)"
         >
-          <span class="row-menu-icon" v-html="shared ? ICONS.check : ICONS.link"></span>
-          <span class="row-menu-label">{{ shared ? t("action.copied") : t("action.copy-link") }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="row-menu-item"
-          role="menuitem"
-          :disabled="sharing"
-          @click="chooseShareLink(86400)"
-        >
-          <span class="row-menu-icon" v-html="ICONS.clock"></span>
-          <span class="row-menu-label">{{ t("action.copy-link-24h") }}</span>
-        </button>
+          <div class="row-menu-head" role="presentation">{{ t(group.label) }}</div>
+          <button
+            v-for="option in SHARE_TTLS"
+            :key="`${group.kind}-${option.ttl}`"
+            type="button"
+            class="row-menu-item"
+            role="menuitem"
+            :disabled="sharing"
+            @click="copyShare(group.kind, option.ttl)"
+          >
+            <span class="row-menu-icon" v-html="ICONS.clock"></span>
+            <span class="row-menu-label">{{ t(option.label) }}</span>
+          </button>
+        </div>
       </div>
     </Teleport>
 
@@ -515,13 +528,30 @@ onBeforeUnmount(() => {
   color: var(--green);
 }
 
-.icon-btn.more.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .icon-btn:disabled {
   opacity: 0.45;
+}
+
+/* 分享菜单：三组形式，每组一个小标题 + 两档有效期 */
+.share-menu {
+  gap: 4px;
+}
+
+.share-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.row-menu-head {
+  padding: 8px 8px 4px;
+  color: var(--ink-3);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+}
+
+.share-menu .row-menu-item {
+  padding: 6px 8px 6px 12px;
 }
 
 @media (max-width: 900px) {
@@ -538,9 +568,5 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  /* 竖屏把分享入口收进「更多」菜单，操作列只留下载 / 收藏 / 更多 */
-  .cell-actions .icon-btn.link {
-    display: none;
-  }
 }
 </style>
