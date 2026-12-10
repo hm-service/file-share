@@ -10,5 +10,8 @@
 /frontend/node_modules/
 /frontend/dist/
 
+# 交叉编译产物（release workflow 也产出到 dist/）
+/dist/
+
 # 前端格式化忽略表是源码：放行 frontend/ 下的这个点文件
 !frontend/.prettierignore

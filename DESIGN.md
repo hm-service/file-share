@@ -162,7 +162,7 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 
 - 提交前检查：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck` / `pnpm lint` / `pnpm format:check`。
 - 构建：`pnpm build` 生成前端产物，再以 `CGO_ENABLED=0` 交叉编译
-  `.dist/app-<os>-<arch>`（linux/amd64、linux/arm64；Windows 本地可用 windows/amd64）。
+  `dist/app-<os>-<arch>`（linux/amd64、linux/arm64；Windows 本地可用 windows/amd64）。
 - 测试以 Linux 为准：依赖 POSIX 权限位、`chmod` 失败注入与大小写敏感文件系统的用例在 Windows 上跳过。
 - Go 测试：`app` 覆盖目录扫描（任意深度、隐藏文件照常展示、符号链接、空目录）、
   可见范围过滤与祖先链、可见范围大小写敏感、收藏按用户隔离、路径校验、签名 URL 往返；`api` 覆盖列表 / 收藏（含 fav 权限 403）/

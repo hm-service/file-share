@@ -125,10 +125,10 @@ jobs:
             # 2 平台（linux / windows）× 2 架构（amd64 / arm64）：静态链接，Windows 产物带 .exe
             - name: Build binaries
               run: |
-                  mkdir -p .dist
+                  mkdir -p dist
                   for os in linux windows; do
                     for arch in amd64 arm64; do
-                      out=".dist/file-share-$VERSION-$os-$arch"
+                      out="dist/file-share-$VERSION-$os-$arch"
                       if [ "$os" = "windows" ]; then
                         out="$out.exe"
                       fi
@@ -141,9 +141,7 @@ jobs:
               uses: actions/upload-artifact@v4
               with:
                   name: binaries
-                  path: .dist/file-share-*
-                  # .dist 是隐藏目录，upload-artifact v4 默认跳过隐藏文件
-                  include-hidden-files: true
+                  path: dist/file-share-*
                   if-no-files-found: error
 
     image:
@@ -169,7 +167,7 @@ jobs:
               uses: actions/download-artifact@v4
               with:
                   name: binaries
-                  path: .dist
+                  path: dist
 
             - name: Create or update release
               env:
@@ -178,13 +176,13 @@ jobs:
                   EXISTS: ${{ needs.version.outputs.exists }}
               run: |
                   set -euo pipefail
-                  ls -l .dist
+                  ls -l dist
                   if [[ "$EXISTS" == "true" ]]; then
                     gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-                      && gh release upload "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" --clobber \
-                      || gh release create "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" \
+                      && gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber \
+                      || gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
                            --target "$GITHUB_SHA" --title "$TAG" --generate-notes
                   else
-                    gh release create "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" \
+                    gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
                       --target "$GITHUB_SHA" --title "$TAG" --generate-notes
                   fi
