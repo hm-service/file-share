@@ -40,20 +40,36 @@ const emit = defineEmits<{
     </div>
 
     <ul v-if="dirs.length" class="dir-list">
-      <li v-for="dir in dirs" :key="dir.path" :data-path="dir.path" class="dir-row">
+      <li
+        v-for="dir in dirs"
+        :key="dir.path"
+        :data-path="dir.path"
+        class="dir-row"
+      >
         <div class="cell-name">
           <span class="folder-tile" v-html="ICONS.folder"></span>
-          <button type="button" class="dir-name" :title="dir.name" @click="emit('open-folder', dir.path)">
+          <button
+            type="button"
+            class="dir-name"
+            :title="dir.name"
+            @click="emit('open-folder', dir.path)"
+          >
             {{ dir.name }}
           </button>
         </div>
-        <span class="cell-size">{{ t("content.item-count", { count: dir.fileCount }) }}</span>
+        <span class="cell-size">{{
+          t("content.item-count", { count: dir.fileCount })
+        }}</span>
         <span class="cell-time">—</span>
         <span class="cell-actions"></span>
       </li>
     </ul>
 
-    <ul v-if="files.length" class="file-list" :class="{ 'after-dirs': dirs.length > 0 }">
+    <ul
+      v-if="files.length"
+      class="file-list"
+      :class="{ 'after-dirs': dirs.length > 0 }"
+    >
       <FileRow
         v-for="file in files"
         :key="file.id"
@@ -84,7 +100,9 @@ const emit = defineEmits<{
 .table-head,
 .dir-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--col-size) var(--col-time) var(--col-actions);
+  grid-template-columns: minmax(0, 1fr) var(--col-size) var(--col-time) var(
+      --col-actions
+    );
   align-items: center;
   padding: 0 14px 0 6px;
 }

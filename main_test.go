@@ -17,7 +17,6 @@ import (
 	"file-share/api"
 	"file-share/app"
 	"file-share/internal/testenv"
-	"file-share/internal/testsupport"
 )
 
 func TestMain(m *testing.M) {
@@ -252,7 +251,6 @@ func TestRootHandlerGivesEachRouteGroupItsOwnGate(t *testing.T) {
 
 	// 就绪探针要落到 200 得靠 DATA_DIR 的 0700 权限位，Windows 上不成立。
 	t.Run("就绪探针有自己的槽位", func(t *testing.T) {
-		testsupport.SkipPOSIX(t, "DATA_DIR 的 0700 权限位（/readyz 恒为 503）")
 		if recorder := testenv.Do(handler, http.MethodGet, "/readyz", ""); recorder.Code != http.StatusOK {
 			t.Fatalf("/readyz = %d，想要 %d", recorder.Code, http.StatusOK)
 		}

@@ -100,8 +100,10 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -trimpath -o .di
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s" -trimpath -o .dist/app-linux-arm64 .
 ```
 
-Windows 本地运行把 `GOOS/GOARCH` 换成 `windows/amd64`（产物加 `.exe`）。提交前检查：
-`gofmt -l .` 无输出、`go vet ./...`、`go test ./...`、`pnpm --dir frontend typecheck`。
+Windows 本地运行把 `GOOS/GOARCH` 换成 `windows/amd64`（产物加 `.exe`）；Windows 上
+`TightenPerm` / `CheckPerm` 退化为存在性检查，`/readyz` 可用。提交前检查：
+`gofmt -l .` 无输出、`go vet ./...`、`go test ./...`、`pnpm --dir frontend typecheck`、
+`pnpm --dir frontend lint`、`pnpm --dir frontend format:check`。
 
 ## 容器与部署
 
@@ -186,7 +188,8 @@ docs/         README 引用的截图
 ```bash
 go test ./... -count=1
 gofmt -l .                 # 无输出即通过
-go vet ./... && pnpm --dir frontend typecheck
+go vet ./...
+pnpm --dir frontend typecheck && pnpm --dir frontend lint && pnpm --dir frontend format:check
 ```
 
 项目以 Linux 为运行目标：依赖 POSIX 权限位、`chmod` 失败注入与大小写敏感文件系统的用例只在非 Windows

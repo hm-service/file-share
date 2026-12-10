@@ -70,6 +70,12 @@ jobs:
             - name: Type check
               run: cd frontend && pnpm typecheck
 
+            - name: Lint
+              run: cd frontend && pnpm lint
+
+            - name: Format check
+              run: cd frontend && pnpm format:check
+
     build-and-push:
         needs: [test-go, test-frontend]
         runs-on: ubuntu-latest

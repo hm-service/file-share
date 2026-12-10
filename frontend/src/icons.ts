@@ -9,7 +9,8 @@ export const ICONS = {
   download:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4-4 4m0 0-4-4m4 4V4"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.828 10.172a4 4 0 0 0-5.656 0l-3 3a4 4 0 0 0 5.656 5.656l1.5-1.5M10.172 13.828a4 4 0 0 0 5.656 0l3-3a4 4 0 0 0-5.656-5.656l-1.5 1.5"/></svg>',
-  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  clock:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z"/></svg>',
   upload:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16a4 4 0 0 1-.88-7.903A5 5 0 1 1 15.9 6L16 6a5 5 0 0 1 1 9.9M15 13l-3-3m0 0-3 3m3-3v12"/></svg>',
@@ -64,9 +65,13 @@ export const typeIcons = {
   slides: typeIcon(
     '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M12 16v3.2M8.6 21h6.8"/><path d="M8.2 12.4V9.8M12 12.4V7.6M15.8 12.4v-1.8"/>',
   ),
-  code: typeIcon('<path d="m8.6 8.2-4 3.8 4 3.8"/><path d="m15.4 8.2 4 3.8-4 3.8"/><path d="m13.4 5.4-2.8 13.2"/>'),
+  code: typeIcon(
+    '<path d="m8.6 8.2-4 3.8 4 3.8"/><path d="m15.4 8.2 4 3.8-4 3.8"/><path d="m13.4 5.4-2.8 13.2"/>',
+  ),
   text: typeIcon('<path d="M5 6.2h14M5 10.2h10.5M5 14.2h14M5 18.2h8"/>'),
-  other: typeIcon('<path d="M6.5 3.5h6.4L17.5 8v12.5h-11z"/><path d="M12.9 3.5V8h4.6"/>'),
+  other: typeIcon(
+    '<path d="M6.5 3.5h6.4L17.5 8v12.5h-11z"/><path d="M12.9 3.5V8h4.6"/>',
+  ),
 } as const;
 
 export type FileKind = keyof typeof typeIcons;

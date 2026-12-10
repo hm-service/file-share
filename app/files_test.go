@@ -599,7 +599,6 @@ func TestIssueSignedURLForMissingFile(t *testing.T) {
 }
 
 func TestReady(t *testing.T) {
-	testsupport.SkipPOSIX(t, "DATA_DIR 的 0700 权限位")
 	instance := newTestApp(t)
 	if err := instance.Ready(); err != nil {
 		t.Fatalf("Ready() 报错: %v", err)
@@ -780,7 +779,6 @@ func TestToggleFavoriteKeepsMemoryOnWriteFailure(t *testing.T) {
 
 // /readyz 允许多个并发探针：探针文件用随机名字，不能互相删掉对方的文件。
 func TestConcurrentReadyProbesSucceed(t *testing.T) {
-	testsupport.SkipPOSIX(t, "DATA_DIR 的 0700 权限位")
 	instance := newTestApp(t)
 	const probes = 20
 	errs := make(chan error, probes)

@@ -156,10 +156,11 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 - 容器：以 rootless podman 运行，容器内是 uid 0、映射到宿主非特权用户；只读根文件系统、
   `NoNewPrivileges`、drop ALL capabilities；`/data` 是唯一可写卷。
 - 数据目录 0700；`favorites/` 0700、每个收藏文件 0600；用户表由部署方维护。
+  Windows 没有 POSIX 权限位：`TightenPerm` 为空操作，`CheckPerm` 只要求路径存在（`/readyz` 仍探一次可写）。
 
 ## 8. 构建与验证
 
-- 提交前检查：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck`。
+- 提交前检查：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck` / `pnpm lint` / `pnpm format:check`。
 - 构建：`pnpm build` 生成前端产物，再以 `CGO_ENABLED=0` 交叉编译
   `.dist/app-<os>-<arch>`（linux/amd64、linux/arm64；Windows 本地可用 windows/amd64）。
 - 测试以 Linux 为准：依赖 POSIX 权限位、`chmod` 失败注入与大小写敏感文件系统的用例在 Windows 上跳过。

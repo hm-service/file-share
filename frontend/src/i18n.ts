@@ -136,7 +136,9 @@ export function getLocale(): LocaleId {
 }
 
 export function currentLanguage(): Language {
-  return LANGUAGES.find((language) => language.id === locale.value) ?? LANGUAGES[0];
+  return (
+    LANGUAGES.find((language) => language.id === locale.value) ?? LANGUAGES[0]
+  );
 }
 
 /** 切语言：写 localStorage + 同步 <html lang> 与标题。 */
@@ -159,7 +161,10 @@ export function applyDocumentLocale(key: MessageKey = "app.title"): void {
 }
 
 /** 取文案：`{name}` 占位符逐个替换；未知键原样返回键名。 */
-export function t(key: MessageKey, vars?: Record<string, string | number>): string {
+export function t(
+  key: MessageKey,
+  vars?: Record<string, string | number>,
+): string {
   const text = messages[locale.value][key];
   if (text === undefined) return key;
   let out = text;

@@ -17,13 +17,26 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import ContentTable from "@/components/ContentTable.vue";
 import DirTree from "@/components/DirTree.vue";
 import LocaleSwitch from "@/components/LocaleSwitch.vue";
-import { ApiError, downloadFile, getMe, getStorageInfo, listFiles, toggleFavorite } from "@/api";
+import {
+  ApiError,
+  downloadFile,
+  getMe,
+  getStorageInfo,
+  listFiles,
+  toggleFavorite,
+} from "@/api";
 import { formatSize } from "@/format";
 import { ICONS } from "@/icons";
 import { t } from "@/i18n";
 import { viewFromPath, viewPath, type View } from "@/routes";
 import { toLogin } from "@/session";
-import type { DirEntry, FileItem, GroupItem, StorageInfo, UserInfo } from "@/types";
+import type {
+  DirEntry,
+  FileItem,
+  GroupItem,
+  StorageInfo,
+  UserInfo,
+} from "@/types";
 
 /** 「最近」最多列这么多条；搜索时不受限制。 */
 const RECENT_LIMIT = 20;
@@ -42,11 +55,14 @@ let actionErrorTimer = 0;
 let refreshSeq = 0;
 const currentUser = ref<UserInfo | null>(null);
 /** 当前账号能否收藏：没有 fav 权限时星标与收藏入口都不显示。 */
-const canFavorite = computed(() => currentUser.value?.permissions.includes("fav") ?? false);
+const canFavorite = computed(
+  () => currentUser.value?.permissions.includes("fav") ?? false,
+);
 /** 顶部账号提示：受限账号直接列出可见目录，方便确认自己处在什么范围。 */
 const userAccessHint = computed(() => {
   const user = currentUser.value;
-  if (!user || (user.access.length === 1 && user.access[0] === "/")) return user?.name ?? "";
+  if (!user || (user.access.length === 1 && user.access[0] === "/"))
+    return user?.name ?? "";
   return `${user.name} · ${user.access.join(", ")}`;
 });
 const storage = ref<StorageInfo | null>(null);
@@ -58,21 +74,25 @@ const sidebarOpen = ref(false);
 /* ---------- 视图与派生数据 ---------- */
 
 /** 当前文件夹路径；非文件夹视图为空串。 */
-const currentPath = computed(() => (view.value.kind === "group" ? view.value.group : ""));
+const currentPath = computed(() =>
+  view.value.kind === "group" ? view.value.group : "",
+);
 const keyword = computed(() => query.value.trim().toLowerCase());
 const searching = computed(() => keyword.value.length > 0);
 const viewKind = computed(() => view.value.kind);
 
 function subtreeFiles(path: string): FileItem[] {
   return files.value.filter(
-    (file) => file.group_path === path || file.group_path.startsWith(`${path}/`),
+    (file) =>
+      file.group_path === path || file.group_path.startsWith(`${path}/`),
   );
 }
 
 /** 每个文件夹子树（含后代）的文件数，给侧栏徽标与文件夹行用。 */
 const counts = computed<Map<string, number>>(() => {
   const map = new Map<string, number>();
-  for (const group of groups.value) map.set(group.path, subtreeFiles(group.path).length);
+  for (const group of groups.value)
+    map.set(group.path, subtreeFiles(group.path).length);
   return map;
 });
 
@@ -84,22 +104,27 @@ const visibleFiles = computed<FileItem[]>(() => {
       .filter((file) => file.filename.toLowerCase().includes(keyword.value))
       .sort((a, b) => b.created_at - a.created_at);
   }
-  switch (view.value.kind) {
-    case "root":
-      return all.filter((file) => file.group_path === "").sort(byName);
-    case "recent":
-      return [...all].sort((a, b) => b.created_at - a.created_at).slice(0, RECENT_LIMIT);
-    case "favorites":
-      return all.filter((file) => file.is_favorite).sort((a, b) => b.created_at - a.created_at);
-    case "group": {
-      const current = view.value.group;
-      return all.filter((file) => file.group_path === current).sort(byName);
-    }
+  const current = view.value;
+  if (current.kind === "root") {
+    return all.filter((file) => file.group_path === "").sort(byName);
   }
+  if (current.kind === "recent") {
+    return [...all]
+      .sort((a, b) => b.created_at - a.created_at)
+      .slice(0, RECENT_LIMIT);
+  }
+  if (current.kind === "favorites") {
+    return all
+      .filter((file) => file.is_favorite)
+      .sort((a, b) => b.created_at - a.created_at);
+  }
+  return all.filter((file) => file.group_path === current.group).sort(byName);
 });
 
 function byName(a: FileItem, b: FileItem): number {
-  return a.filename.localeCompare(b.filename, undefined, { sensitivity: "base" });
+  return a.filename.localeCompare(b.filename, undefined, {
+    sensitivity: "base",
+  });
 }
 
 /** 内容区里的子文件夹行：根目录与目录视图（且不在搜索）才列子目录。 */
@@ -110,13 +135,21 @@ const dirs = computed<DirEntry[]>(() => {
   const parent = kind === "group" ? view.value.group : "";
   return groups.value
     .filter((group) => group.parent === parent)
-    .map((group) => ({ path: group.path, name: group.name, fileCount: counts.value.get(group.path) ?? 0 }));
+    .map((group) => ({
+      path: group.path,
+      name: group.name,
+      fileCount: counts.value.get(group.path) ?? 0,
+    }));
 });
 
-const pageFilesSize = computed(() => visibleFiles.value.reduce((sum, file) => sum + file.size, 0));
+const pageFilesSize = computed(() =>
+  visibleFiles.value.reduce((sum, file) => sum + file.size, 0),
+);
 
 /** 最近与搜索结果是跨目录的，行内要标出文件所在目录。 */
-const showGroup = computed(() => searching.value || view.value.kind === "recent");
+const showGroup = computed(
+  () => searching.value || view.value.kind === "recent",
+);
 
 /** 搜索时面包屑只显示「搜索结果」，不显示当前目录路径。 */
 const visibleCrumbs = computed(() => (searching.value ? [] : crumbs.value));
@@ -180,7 +213,10 @@ function groupFromStoredPath(raw: string | null): string | null {
 /** 默认全部折叠：只展开当前目录（深链接）或上次访问目录的祖先链。 */
 function initialExpanded(): Set<string> {
   const current = viewFromPath(location.pathname);
-  const target = current?.kind === "group" ? current.group : groupFromStoredPath(loadLastPath());
+  const target =
+    current?.kind === "group"
+      ? current.group
+      : groupFromStoredPath(loadLastPath());
   return target ? ancestorsOf(target) : new Set();
 }
 
@@ -242,11 +278,18 @@ function syncViewFromLocation(): void {
 /** 目录不存在（或账号没有收藏权限）时回退根目录，免得刷新后停在空视图。 */
 function validateView(): void {
   const current = view.value;
-  if (current.kind === "group" && !groups.value.some((group) => group.path === current.group)) {
+  if (
+    current.kind === "group" &&
+    !groups.value.some((group) => group.path === current.group)
+  ) {
     applyView({ kind: "root" }, "replace");
   }
   // 直接打开 /favorites 时列表可能先于当前用户返回：用户还没拿到就先不回退，等 loadMe 再判断。
-  if (current.kind === "favorites" && currentUser.value !== null && !canFavorite.value) {
+  if (
+    current.kind === "favorites" &&
+    currentUser.value !== null &&
+    !canFavorite.value
+  ) {
     applyView({ kind: "root" }, "replace");
   }
 }
@@ -401,11 +444,17 @@ const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_RATIO = 0.5;
 
 function maxSidebarWidth(): number {
-  return Math.max(SIDEBAR_MIN_WIDTH, Math.floor(window.innerWidth * SIDEBAR_MAX_RATIO));
+  return Math.max(
+    SIDEBAR_MIN_WIDTH,
+    Math.floor(window.innerWidth * SIDEBAR_MAX_RATIO),
+  );
 }
 
 function clampSidebarWidth(width: number): number {
-  return Math.min(Math.max(Math.round(width), SIDEBAR_MIN_WIDTH), maxSidebarWidth());
+  return Math.min(
+    Math.max(Math.round(width), SIDEBAR_MIN_WIDTH),
+    maxSidebarWidth(),
+  );
 }
 
 /** 侧栏宽度只存内存：刷新或重开页面回到默认宽度。 */
@@ -425,7 +474,9 @@ function startSidebarResize(event: PointerEvent): void {
   resizingSidebar.value = true;
 
   const onMove = (moveEvent: PointerEvent): void => {
-    sidebarWidth.value = clampSidebarWidth(startWidth + moveEvent.clientX - startX);
+    sidebarWidth.value = clampSidebarWidth(
+      startWidth + moveEvent.clientX - startX,
+    );
   };
   const finish = (): void => {
     resizingSidebar.value = false;
@@ -625,7 +676,11 @@ onBeforeUnmount(() => {
         @pointerdown="startSidebarResize"
       ></div>
 
-      <div v-if="sidebarOpen" class="drawer-mask" @click="sidebarOpen = false"></div>
+      <div
+        v-if="sidebarOpen"
+        class="drawer-mask"
+        @click="sidebarOpen = false"
+      ></div>
 
       <main
         ref="contentEl"
@@ -648,8 +703,12 @@ onBeforeUnmount(() => {
             v-html="ICONS.refresh"
           ></span>
           <span class="pull-label">
-            <template v-if="pullRefreshing">{{ t("state.refreshing") }}</template>
-            <template v-else-if="pullDistance >= PULL_THRESHOLD">{{ t("state.pull-release") }}</template>
+            <template v-if="pullRefreshing">{{
+              t("state.refreshing")
+            }}</template>
+            <template v-else-if="pullDistance >= PULL_THRESHOLD">{{
+              t("state.pull-release")
+            }}</template>
             <template v-else>{{ t("state.pull-down") }}</template>
           </span>
         </div>
@@ -696,12 +755,16 @@ onBeforeUnmount(() => {
             ></button>
 
             <span class="meta">
-              <template v-if="searching">{{ t("content.search-count", { count: visibleFiles.length }) }}</template>
+              <template v-if="searching">{{
+                t("content.search-count", { count: visibleFiles.length })
+              }}</template>
               <template v-else-if="viewKind === 'group'">
                 {{ t("content.folder-count", { count: dirs.length }) }} ·
                 {{ t("nav.file-count", { count: visibleFiles.length }) }}
               </template>
-              <template v-else>{{ t("nav.file-count", { count: visibleFiles.length }) }}</template>
+              <template v-else>{{
+                t("nav.file-count", { count: visibleFiles.length })
+              }}</template>
             </span>
 
             <button
@@ -709,11 +772,17 @@ onBeforeUnmount(() => {
               type="button"
               class="btn download-all"
               :disabled="refreshing"
-              :title="t('action.download-group-hint', { count: visibleFiles.length })"
+              :title="
+                t('action.download-group-hint', { count: visibleFiles.length })
+              "
               @click="onDownloadAll"
             >
               <span class="btn-icon" v-html="ICONS.download"></span>
-              {{ t("action.download-group-size", { size: formatSize(pageFilesSize) }) }}
+              {{
+                t("action.download-group-size", {
+                  size: formatSize(pageFilesSize),
+                })
+              }}
             </button>
           </div>
         </div>
@@ -731,20 +800,33 @@ onBeforeUnmount(() => {
         />
 
         <div v-else class="empty">
-          <span class="empty-icon" v-html="searching ? ICONS.search : ICONS.folder"></span>
+          <span
+            class="empty-icon"
+            v-html="searching ? ICONS.search : ICONS.folder"
+          ></span>
           <p class="empty-title">
             <template v-if="!loaded">{{ t("state.loading") }}</template>
             <template v-else-if="loadError">{{ loadError }}</template>
             <template v-else-if="searching">{{ t("nav.no-results") }}</template>
-            <template v-else-if="viewKind === 'favorites'">{{ t("nav.empty-favorites") }}</template>
-            <template v-else-if="viewKind === 'root'">{{ t("content.empty-folder") }}</template>
-            <template v-else-if="viewKind === 'group'">{{ t("content.empty-folder") }}</template>
+            <template v-else-if="viewKind === 'favorites'">{{
+              t("nav.empty-favorites")
+            }}</template>
+            <template v-else-if="viewKind === 'root'">{{
+              t("content.empty-folder")
+            }}</template>
+            <template v-else-if="viewKind === 'group'">{{
+              t("content.empty-folder")
+            }}</template>
             <template v-else>{{ t("nav.empty-recent") }}</template>
           </p>
-          <p v-if="loaded && !searching" class="empty-text">{{ t("content.empty-hint") }}</p>
+          <p v-if="loaded && !searching" class="empty-text">
+            {{ t("content.empty-hint") }}
+          </p>
         </div>
 
-        <div v-if="actionError" class="toast" role="status">{{ actionError }}</div>
+        <div v-if="actionError" class="toast" role="status">
+          {{ actionError }}
+        </div>
       </main>
     </div>
 
@@ -754,7 +836,9 @@ onBeforeUnmount(() => {
       type="button"
       class="fab"
       :title="t('action.download-group-hint', { count: downloadAllCount })"
-      :aria-label="t('action.download-group-size', { size: formatSize(pageFilesSize) })"
+      :aria-label="
+        t('action.download-group-size', { size: formatSize(pageFilesSize) })
+      "
       @click="onDownloadAll"
     >
       <span class="btn-icon" v-html="ICONS.download"></span>
@@ -907,7 +991,9 @@ onBeforeUnmount(() => {
   font: inherit;
   font-size: 13px;
   white-space: nowrap;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .btn:hover {
@@ -936,7 +1022,9 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 8px;
   color: var(--ink-3);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
 .icon-btn:deep(svg) {

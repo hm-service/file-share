@@ -40,21 +40,82 @@ const emit = defineEmits<{
 /** 按扩展名挑选文件类型图标 + 配色，让长列表更容易用图标与颜色扫读。 */
 const kind = computed<FileKind>(() => {
   const extension = props.file.filename.split(".").pop()?.toLowerCase() ?? "";
-  if (["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "heic", "avif", "ico", "tiff"].includes(extension)) {
+  if (
+    [
+      "jpg",
+      "jpeg",
+      "png",
+      "gif",
+      "webp",
+      "svg",
+      "bmp",
+      "heic",
+      "avif",
+      "ico",
+      "tiff",
+    ].includes(extension)
+  ) {
     return "image";
   }
-  if (["mp4", "mov", "mkv", "webm", "avi", "m4v", "mpeg", "mpg"].includes(extension)) return "video";
-  if (["mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma"].includes(extension)) return "audio";
-  if (["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"].includes(extension)) return "archive";
+  if (
+    ["mp4", "mov", "mkv", "webm", "avi", "m4v", "mpeg", "mpg"].includes(
+      extension,
+    )
+  )
+    return "video";
+  if (
+    ["mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma"].includes(
+      extension,
+    )
+  )
+    return "audio";
+  if (
+    ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"].includes(
+      extension,
+    )
+  )
+    return "archive";
   if (extension === "pdf") return "pdf";
   if (["doc", "docx", "odt", "rtf", "pages"].includes(extension)) return "doc";
-  if (["xls", "xlsx", "csv", "tsv", "ods", "numbers"].includes(extension)) return "sheet";
+  if (["xls", "xlsx", "csv", "tsv", "ods", "numbers"].includes(extension))
+    return "sheet";
   if (["ppt", "pptx", "odp", "key"].includes(extension)) return "slides";
   if (
     [
-      "json", "yaml", "yml", "toml", "ini", "conf", "js", "mjs", "cjs", "ts", "tsx", "jsx",
-      "go", "py", "rs", "sh", "bash", "zsh", "css", "scss", "less", "html", "htm", "xml",
-      "sql", "c", "cpp", "h", "java", "kt", "swift", "rb", "php", "lua",
+      "json",
+      "yaml",
+      "yml",
+      "toml",
+      "ini",
+      "conf",
+      "js",
+      "mjs",
+      "cjs",
+      "ts",
+      "tsx",
+      "jsx",
+      "go",
+      "py",
+      "rs",
+      "sh",
+      "bash",
+      "zsh",
+      "css",
+      "scss",
+      "less",
+      "html",
+      "htm",
+      "xml",
+      "sql",
+      "c",
+      "cpp",
+      "h",
+      "java",
+      "kt",
+      "swift",
+      "rb",
+      "php",
+      "lua",
     ].includes(extension)
   ) {
     return "code";
@@ -155,7 +216,9 @@ function shareText(kind: ShareKind, url: string): string {
   if (kind === "link") return url;
   const target = shellQuote(url);
   const name = shellQuote(props.file.filename);
-  return kind === "curl" ? `curl -fL -o ${name} ${target}` : `wget -O ${name} ${target}`;
+  return kind === "curl"
+    ? `curl -fL -o ${name} ${target}`
+    : `wget -O ${name} ${target}`;
 }
 
 /** 菜单项：签对应有效期 → 复制对应形式 → 关菜单并短暂显示勾。 */
@@ -183,7 +246,10 @@ const MENU = { width: 188, maxHeight: 440 };
 
 const menuOpen = ref(false);
 const menuEl = ref<HTMLElement | null>(null);
-const menuStyle = ref<{ left: string; top: string }>({ left: "0px", top: "0px" });
+const menuStyle = ref<{ left: string; top: string }>({
+  left: "0px",
+  top: "0px",
+});
 let triggerEl: HTMLElement | null = null;
 
 function unbindMenuEvents(): void {
@@ -271,7 +337,11 @@ onBeforeUnmount(() => {
 <template>
   <li class="file-row" :data-id="file.id">
     <div class="cell-name">
-      <span class="file-tile" :class="`kind-${kind}`" v-html="typeIcons[kind]"></span>
+      <span
+        class="file-tile"
+        :class="`kind-${kind}`"
+        v-html="typeIcons[kind]"
+      ></span>
       <button
         ref="nameEl"
         type="button"
@@ -283,9 +353,15 @@ onBeforeUnmount(() => {
         {{ file.filename }}
       </button>
       <!-- 「最近」视图跨目录混排，行内补一个目录标签，免得看不出归属 -->
-      <span v-if="showGroup" class="file-group" :title="file.group_path || t('nav.root')">
+      <span
+        v-if="showGroup"
+        class="file-group"
+        :title="file.group_path || t('nav.root')"
+      >
         <span class="file-group-icon" v-html="ICONS.folder"></span>
-        <span class="file-group-name">{{ file.group_path || t("nav.root") }}</span>
+        <span class="file-group-name">{{
+          file.group_path || t("nav.root")
+        }}</span>
       </span>
     </div>
 
@@ -320,12 +396,15 @@ onBeforeUnmount(() => {
         type="button"
         class="icon-btn star"
         :class="{ on: file.is_favorite }"
-        :title="file.is_favorite ? t('action.unfavorite') : t('action.favorite')"
-        :aria-label="file.is_favorite ? t('action.unfavorite') : t('action.favorite')"
+        :title="
+          file.is_favorite ? t('action.unfavorite') : t('action.favorite')
+        "
+        :aria-label="
+          file.is_favorite ? t('action.unfavorite') : t('action.favorite')
+        "
         v-html="ICONS.star"
         @click="emit('favorite')"
       ></button>
-
     </div>
 
     <Teleport to="body">
@@ -344,7 +423,9 @@ onBeforeUnmount(() => {
           role="group"
           :aria-label="t(group.label)"
         >
-          <div class="row-menu-head" role="presentation">{{ t(group.label) }}</div>
+          <div class="row-menu-head" role="presentation">
+            {{ t(group.label) }}
+          </div>
           <button
             v-for="option in SHARE_TTLS"
             :key="`${group.kind}-${option.ttl}`"
@@ -375,7 +456,8 @@ onBeforeUnmount(() => {
    列：名称 | 大小 | 修改时间 | 操作 */
 .file-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--col-size, 110px) var(--col-time, 140px)
+  grid-template-columns:
+    minmax(0, 1fr) var(--col-size, 110px) var(--col-time, 140px)
     var(--col-actions, 190px);
   align-items: center;
   min-height: 52px;
@@ -418,17 +500,50 @@ onBeforeUnmount(() => {
   height: 18px;
 }
 
-.kind-image { color: #8b5cf6; background: #f3efff; }
-.kind-video { color: #e11d48; background: #ffeef2; }
-.kind-audio { color: #db2777; background: #fdf2f8; }
-.kind-archive { color: #d97706; background: #fff7ed; }
-.kind-pdf { color: #dc2626; background: #fef2f2; }
-.kind-doc { color: #2563eb; background: #eff6ff; }
-.kind-sheet { color: #059669; background: #ecfdf5; }
-.kind-slides { color: #ea580c; background: #fff7ed; }
-.kind-code { color: #4f46e5; background: #eef2ff; }
-.kind-text { color: #475569; background: #f1f5f9; }
-.kind-other { color: #64748b; background: #f1f5f9; }
+.kind-image {
+  color: #8b5cf6;
+  background: #f3efff;
+}
+.kind-video {
+  color: #e11d48;
+  background: #ffeef2;
+}
+.kind-audio {
+  color: #db2777;
+  background: #fdf2f8;
+}
+.kind-archive {
+  color: #d97706;
+  background: #fff7ed;
+}
+.kind-pdf {
+  color: #dc2626;
+  background: #fef2f2;
+}
+.kind-doc {
+  color: #2563eb;
+  background: #eff6ff;
+}
+.kind-sheet {
+  color: #059669;
+  background: #ecfdf5;
+}
+.kind-slides {
+  color: #ea580c;
+  background: #fff7ed;
+}
+.kind-code {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+.kind-text {
+  color: #475569;
+  background: #f1f5f9;
+}
+.kind-other {
+  color: #64748b;
+  background: #f1f5f9;
+}
 
 .file-name {
   min-width: 0;
@@ -507,7 +622,9 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 8px;
   color: var(--ink-3);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
 .icon-btn:deep(svg) {
@@ -567,6 +684,5 @@ onBeforeUnmount(() => {
   .file-group {
     display: none;
   }
-
 }
 </style>

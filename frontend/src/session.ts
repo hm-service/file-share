@@ -13,7 +13,11 @@ function parseSession(raw: string | null): Session | null {
   try {
     const value = JSON.parse(raw) as Partial<Session> | null;
     if (!value || typeof value.token !== "string" || !value.token) return null;
-    if (typeof value.expires_at !== "number" || !Number.isFinite(value.expires_at)) return null;
+    if (
+      typeof value.expires_at !== "number" ||
+      !Number.isFinite(value.expires_at)
+    )
+      return null;
     return { token: value.token, expires_at: value.expires_at };
   } catch {
     return null;

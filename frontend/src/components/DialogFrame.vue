@@ -63,7 +63,12 @@ onBeforeUnmount(() => {
         <slot />
 
         <div class="dialog-actions">
-          <button ref="cancelButton" type="button" class="dialog-btn" @click="emit('cancel')">
+          <button
+            ref="cancelButton"
+            type="button"
+            class="dialog-btn"
+            @click="emit('cancel')"
+          >
             {{ cancelLabel ?? t("action.cancel") }}
           </button>
           <button

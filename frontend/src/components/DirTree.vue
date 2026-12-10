@@ -57,7 +57,9 @@ const MAX_TREE_DEPTH = 3;
 const activeRowPath = computed(() => {
   if (props.viewKind !== "group") return "";
   const segments = props.activePath.split("/");
-  return segments.length > MAX_TREE_DEPTH ? segments.slice(0, MAX_TREE_DEPTH).join("/") : props.activePath;
+  return segments.length > MAX_TREE_DEPTH
+    ? segments.slice(0, MAX_TREE_DEPTH).join("/")
+    : props.activePath;
 });
 
 /** 把分组树拍平成可见行：父级在前、子级紧随其后；折叠的子树整段跳过。 */
@@ -72,7 +74,8 @@ const rows = computed<TreeRow[]>(() => {
   const walk = (parent: string, depth: number): void => {
     for (const group of byParent.get(parent) ?? []) {
       // 到达最深层时不再渲染子级，也就没有可展开的箭头
-      const children = depth + 1 < MAX_TREE_DEPTH ? (byParent.get(group.path) ?? []) : [];
+      const children =
+        depth + 1 < MAX_TREE_DEPTH ? (byParent.get(group.path) ?? []) : [];
       const folded = !props.expanded.has(group.path);
       result.push({ group, depth, hasChildren: children.length > 0, folded });
       if (children.length > 0 && !folded) walk(group.path, depth + 1);
@@ -132,7 +135,9 @@ function countOf(path: string): number {
         v-for="row in rows"
         :key="row.group.path"
         class="node is-group"
-        :class="{ active: viewKind === 'group' && activeRowPath === row.group.path }"
+        :class="{
+          active: viewKind === 'group' && activeRowPath === row.group.path,
+        }"
         :style="{ paddingLeft: `${2 + row.depth * 16}px` }"
         role="treeitem"
         :aria-expanded="row.hasChildren ? !row.folded : undefined"
@@ -141,18 +146,26 @@ function countOf(path: string): number {
           type="button"
           class="chev"
           :class="{ blank: !row.hasChildren, folded: row.folded }"
-          :aria-label="row.folded ? t('action.expand-group') : t('action.collapse-group')"
+          :aria-label="
+            row.folded ? t('action.expand-group') : t('action.collapse-group')
+          "
           @click.stop="row.hasChildren && emit('toggle', row.group.path)"
           v-html="row.hasChildren ? ICONS.chevron : ''"
         ></button>
-        <button type="button" class="node-main" @click="emit('open-folder', row.group.path)">
+        <button
+          type="button"
+          class="node-main"
+          @click="emit('open-folder', row.group.path)"
+        >
           <span class="folder-icon" v-html="ICONS.folder"></span>
           <span class="node-label">{{ row.group.name }}</span>
           <span class="node-count">{{ countOf(row.group.path) }}</span>
         </button>
       </div>
 
-      <p v-if="rows.length === 0" class="tree-empty">{{ t("nav.no-groups") }}</p>
+      <p v-if="rows.length === 0" class="tree-empty">
+        {{ t("nav.no-groups") }}
+      </p>
     </div>
 
     <div v-if="storageText" class="storage" :title="storageHint">

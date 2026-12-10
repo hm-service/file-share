@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig, type Plugin } from "vite";
 
-const entry = (name: string) => fileURLToPath(new URL(`./${name}`, import.meta.url));
+const entry = (name: string) =>
+  fileURLToPath(new URL(`./${name}`, import.meta.url));
 
 // 后端默认在 8080；开发时前端跑 Vite，接口仍打 Go（本地 go run . 起 8080）。
 const BACKEND = "http://127.0.0.1:8080";
@@ -15,7 +16,9 @@ function authPage(): Plugin {
     configureServer(server) {
       server.middlewares.use((request, _response, next) => {
         if (request.url === "/auth" || request.url?.startsWith("/auth?")) {
-          const query = request.url.includes("?") ? request.url.slice(request.url.indexOf("?")) : "";
+          const query = request.url.includes("?")
+            ? request.url.slice(request.url.indexOf("?"))
+            : "";
           request.url = `/auth.html${query}`;
         }
         next();
@@ -42,7 +45,9 @@ export default defineConfig({
   },
   server: {
     proxy: Object.fromEntries(
-      ["/api", "/s", "/livez", "/readyz"].map((path) => [path, BACKEND] as const),
+      ["/api", "/s", "/livez", "/readyz"].map(
+        (path) => [path, BACKEND] as const,
+      ),
     ),
   },
 });

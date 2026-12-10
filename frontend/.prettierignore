@@ -1,0 +1,5 @@
+dist
+node_modules
+pnpm-lock.yaml
+# 前端文案表是 JSON 但扩展名是 .lang，Prettier 没有对应解析器
+i18n

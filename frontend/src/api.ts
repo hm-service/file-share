@@ -34,8 +34,13 @@ interface RequestOptions extends RequestInit {
 }
 
 /** 当前请求头：Accept-Language 跟界面语言，有会话就带 Bearer。 */
-export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const headers: Record<string, string> = { "Accept-Language": getLocale(), ...extra };
+export function authHeaders(
+  extra: Record<string, string> = {},
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Accept-Language": getLocale(),
+    ...extra,
+  };
   const session = getSession();
   if (session) headers.Authorization = `Bearer ${session.token}`;
   return headers;
@@ -44,7 +49,9 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
 function parseJson(text: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text);
-    return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+    return value !== null && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -54,13 +61,18 @@ function detailOf(payload: Record<string, unknown>): string {
   return typeof payload.detail === "string" ? payload.detail : "";
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
   const { redirectOn401 = true, headers: extraHeaders, ...init } = options;
   let response: Response;
   try {
     response = await fetch(path, {
       ...init,
-      headers: authHeaders((extraHeaders as Record<string, string> | undefined) ?? {}),
+      headers: authHeaders(
+        (extraHeaders as Record<string, string> | undefined) ?? {},
+      ),
     });
   } catch {
     throw new ApiError(t("error.network"), 0);
@@ -74,13 +86,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(detailOf(payload) || t("error.network"), 401);
   }
   if (!response.ok) {
-    throw new ApiError(detailOf(payload) || t("error.network"), response.status);
+    throw new ApiError(
+      detailOf(payload) || t("error.network"),
+      response.status,
+    );
   }
   return payload as T;
 }
 
 /** POST /api/auth：成功返回会话与用户信息，失败抛 ApiError（401 = 用户名或密码不对）。 */
-export function login(username: string, password: string): Promise<AuthResponse> {
+export function login(
+  username: string,
+  password: string,
+): Promise<AuthResponse> {
   return request<AuthResponse>("/api/auth", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -104,17 +122,26 @@ export async function listFiles(): Promise<FileListResponse> {
 }
 
 /** PUT/DELETE /api/favorites?path=：切换收藏，返回切换后的状态。 */
-export function toggleFavorite(path: string, favorite: boolean): Promise<{ is_favorite: boolean }> {
-  return request<{ is_favorite: boolean }>(`/api/favorites?path=${encodeURIComponent(path)}`, {
-    method: favorite ? "PUT" : "DELETE",
-  });
+export function toggleFavorite(
+  path: string,
+  favorite: boolean,
+): Promise<{ is_favorite: boolean }> {
+  return request<{ is_favorite: boolean }>(
+    `/api/favorites?path=${encodeURIComponent(path)}`,
+    {
+      method: favorite ? "PUT" : "DELETE",
+    },
+  );
 }
 
 /** 分享链接的有效期（秒）：默认 10 分钟，也可以签 24 小时档，后端只认这两档。 */
 export type ShareLinkTTL = 600 | 86400;
 
 /** POST /api/share：签一条 ttl 内有效的分享链接，返回可直接发给对方的相对地址。 */
-export function createShareLink(path: string, ttl: ShareLinkTTL = 600): Promise<{ url: string }> {
+export function createShareLink(
+  path: string,
+  ttl: ShareLinkTTL = 600,
+): Promise<{ url: string }> {
   return request<{ url: string }>("/api/share", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

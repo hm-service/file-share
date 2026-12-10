@@ -21,7 +21,9 @@ const error = ref("");
 
 /** next 是不是登录页自己（含查询串或子路径）；精确匹配，不误伤以 auth 开头的文件夹。 */
 function isAuthPage(path: string): boolean {
-  return path === "/auth" || path.startsWith("/auth?") || path.startsWith("/auth/");
+  return (
+    path === "/auth" || path.startsWith("/auth?") || path.startsWith("/auth/")
+  );
 }
 
 /**
@@ -36,7 +38,8 @@ function afterLoginURL(): string {
   } catch {
     return "/";
   }
-  if (url.origin !== location.origin || isAuthPage(url.pathname + url.search)) return "/";
+  if (url.origin !== location.origin || isAuthPage(url.pathname + url.search))
+    return "/";
   return url.pathname + url.search;
 }
 
@@ -55,7 +58,8 @@ async function submit(): Promise<void> {
     location.href = afterLoginURL();
   } catch (cause) {
     // 401 = 用户名或密码不对；status 0 = 网络层失败；其余（400 之类）也按登录失败处理
-    if (cause instanceof ApiError && cause.status === 0) error.value = t("error.network");
+    if (cause instanceof ApiError && cause.status === 0)
+      error.value = t("error.network");
     else error.value = t("auth.error");
   } finally {
     submitting.value = false;
@@ -67,7 +71,10 @@ async function submit(): Promise<void> {
   <div class="login-shell">
     <aside class="login-aside">
       <div class="login-brand">
-        <span class="brand-mark brand-mark-inverse" v-html="ICONS.upload"></span>
+        <span
+          class="brand-mark brand-mark-inverse"
+          v-html="ICONS.upload"
+        ></span>
         <div>
           <p class="login-brand-name">{{ t("app.title") }}</p>
           <p class="login-brand-sub">{{ t("app.tagline") }}</p>
@@ -161,8 +168,16 @@ async function submit(): Promise<void> {
   padding: 42px;
   overflow: hidden;
   background:
-    radial-gradient(700px 420px at 90% 0%, rgb(139 92 246 / 0.45), transparent 60%),
-    radial-gradient(600px 480px at 0% 100%, rgb(59 130 246 / 0.28), transparent 55%),
+    radial-gradient(
+      700px 420px at 90% 0%,
+      rgb(139 92 246 / 0.45),
+      transparent 60%
+    ),
+    radial-gradient(
+      600px 480px at 0% 100%,
+      rgb(59 130 246 / 0.28),
+      transparent 55%
+    ),
     linear-gradient(155deg, #15162f 0%, #232449 60%, #1d1e3c 100%);
   color: #fff;
 }
