@@ -142,6 +142,9 @@ jobs:
               with:
                   name: binaries
                   path: .dist/file-share-*
+                  # .dist 是隐藏目录，upload-artifact v4 默认跳过隐藏文件
+                  include-hidden-files: true
+                  if-no-files-found: error
 
     image:
         needs: [ci, version]
