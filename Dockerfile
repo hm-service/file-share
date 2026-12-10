@@ -47,8 +47,8 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ==========================================
 # 第三阶段：运行
 # ==========================================
-# distroless static：没有 shell 与包管理器，约 3 MB；已内置 ca-certificates 与 tzdata。
-FROM gcr.io/distroless/static-debian12
+# distroless static：没有 shell 与包管理器，约 3.5 MB；已内置 ca-certificates 与 tzdata。
+FROM gcr.io/distroless/static-debian13
 
 WORKDIR /app
 
