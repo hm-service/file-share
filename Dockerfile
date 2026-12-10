@@ -47,18 +47,15 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ==========================================
 # 第三阶段：运行
 # ==========================================
-FROM alpine:3
-
-# Quadlet 的 HealthCmd 在容器内用 wget 检查 /livez，
-# alpine 自带的 busybox wget 即可，不需要额外安装。
-RUN apk --no-cache add ca-certificates tzdata
+# distroless static：没有 shell 与包管理器，约 3 MB；已内置 ca-certificates 与 tzdata。
+FROM gcr.io/distroless/static-debian12
 
 WORKDIR /app
 
 # 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
-COPY --from=builder /build/app.bin .
+COPY --from=builder /build/app.bin /app/app.bin
 
 VOLUME ["/data"]
 EXPOSE 8080
 
-CMD ["./app.bin"]
+CMD ["/app/app.bin"]
