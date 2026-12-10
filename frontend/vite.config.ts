@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const entry = (name: string) => fileURLToPath(new URL(`./${name}`, import.meta.url));
 
-// 后端默认在 8080；开发时前端跑 Vite，接口仍打 Go（just run 起 8080）。
+// 后端默认在 8080；开发时前端跑 Vite，接口仍打 Go（本地 go run . 起 8080）。
 const BACKEND = "http://127.0.0.1:8080";
 
 /** 产物里认证页是 auth.html，线上由后端把 /auth 映射过去；开发时改写成 auth.html 保持一致。 */

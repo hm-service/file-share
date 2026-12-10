@@ -46,7 +46,7 @@
 
 ## 快速开始
 
-需要 Go 1.27.4、Node 26.13.1、pnpm 12.21.0、`just`。
+需要 Go 1.27.4、Node 26.13.1、pnpm 12.21.0。
 
 ```bash
 export DATA_DIR=./.data                     # 可写数据目录：用户表 + 收藏元数据
@@ -62,13 +62,13 @@ EOF
 export SESSION_SIGNING_KEY=change_me_please_0123456789abcdef  # 32-128 位 [A-Za-z0-9_]
 export URL_SIGNATURE_KEY=change_me_please_9876543210abcdef    # 32-128 位 [A-Za-z0-9_]
 export READYZ_TOKEN=optional_readyz_token              # 可选
-just run
+pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend build   # go:embed 需要前端产物
+go run .
 ```
 
-打开 <http://127.0.0.1:8080>，在 `/auth` 输入用户表里的用户名与密码登录。
-停止服务：`just stop`（按端口定位本项目进程并发送 SIGINT）。
+打开 <http://127.0.0.1:8080>，在 `/auth` 输入用户表里的用户名与密码登录；前台运行时 Ctrl+C 停止服务。
 
-`DATA_DIR` 未设置时默认 `/data`、`FILES_DIR` 默认 `/data/files`；本地 `just run` 会建好 `./.data` 并传入。
+`DATA_DIR` 未设置时默认 `/data`、`FILES_DIR` 默认 `/data/files`；上面的命令用 `./.data` 与 `.scratch/files` 作本地目录。
 
 ## 环境变量
 
@@ -92,10 +92,16 @@ just run
 ## 构建
 
 ```bash
-just frontend   # 安装依赖并把前端构建到 frontend/dist
-just build      # 构建前端 + 交叉编译 .dist/app-<os>-<arch>（linux/amd64、linux/arm64）
-just check      # gofmt / vet / go test / 前端 typecheck（提交前必跑）
+# 前端产物（go:embed 需要）
+pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend build
+
+# 交叉编译到 .dist/app-<os>-<arch>（纯静态单文件）
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -trimpath -o .dist/app-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s" -trimpath -o .dist/app-linux-arm64 .
 ```
+
+Windows 本地运行把 `GOOS/GOARCH` 换成 `windows/amd64`（产物加 `.exe`）。提交前检查：
+`gofmt -l .` 无输出、`go vet ./...`、`go test ./...`、`pnpm --dir frontend typecheck`。
 
 ## 容器与部署
 
@@ -178,8 +184,9 @@ docs/         README 引用的截图
 ## 测试
 
 ```bash
-just test     # go test ./... -count=1
-just check    # gofmt/vet/go test + 前端 typecheck
+go test ./... -count=1
+gofmt -l .                 # 无输出即通过
+go vet ./... && pnpm --dir frontend typecheck
 ```
 
 Go 测试覆盖：`app`（目录扫描任意深度 / 隐藏文件照常展示 / 符号链接 / 可见范围与祖先链 / 收藏按用户隔离 /

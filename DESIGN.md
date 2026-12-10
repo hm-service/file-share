@@ -159,8 +159,9 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 
 ## 8. 构建与验证
 
-- `just check`：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck`。
-- `just frontend` / `just build`：构建前端产物并交叉编译 linux/amd64 + arm64。
+- 提交前检查：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck`。
+- 构建：`pnpm build` 生成前端产物，再以 `CGO_ENABLED=0` 交叉编译
+  `.dist/app-<os>-<arch>`（linux/amd64、linux/arm64；Windows 本地可用 windows/amd64）。
 - Go 测试：`app` 覆盖目录扫描（任意深度、隐藏文件照常展示、符号链接、空目录）、
   可见范围过滤与祖先链、可见范围大小写敏感、收藏按用户隔离、路径校验、签名 URL 往返；`api` 覆盖列表 / 收藏（含 fav 权限 403）/
   分享 / 下载 / 401 / 404 / 405；`main` 覆盖环境变量解析与站点外壳。

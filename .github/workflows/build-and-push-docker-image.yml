@@ -7,7 +7,6 @@ on:
         paths-ignore:
             - "AGENTS.md"
             - "DESIGN.md"
-            - "justfile"
             - "file-share.container"
             - "LICENSE"
             - "README.md"

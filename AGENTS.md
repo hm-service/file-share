@@ -22,7 +22,7 @@
 
 ## 2. 工程约定
 
-- 提交前 `just check` 必须全绿；改到二进制时再跑 `just build`（linux/amd64 + linux/arm64 静态链接）。
+- 提交前 gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck` 必须全绿；改到二进制时再交叉编译（linux/amd64 + linux/arm64 静态链接）。
 - 行为变更要同步 `DESIGN.md` 与 `README.md`；界面变更后用无头 Chromium 重拍 `docs/screenshot-*.png`，
   并确认控制台无错误。
 - 提交信息一行一个正交改动，只写做了什么，不写细节与原因。

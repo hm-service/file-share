@@ -12,7 +12,7 @@ import (
 	"file-share/core"
 )
 
-// built 是前端的构建产物（frontend/dist，由 just frontend 生成）。
+// built 是前端的构建产物（frontend/dist，由 pnpm build 生成）。
 // all: 前缀把点号开头的文件也一并嵌进来（Vite 会往 dist/.vite/ 写清单）。
 //
 //go:embed all:frontend/dist
