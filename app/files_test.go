@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"file-share/core"
+	"file-share/internal/testsupport"
 )
 
 // newTestApp 起一个只读视图实例：DATA_DIR / FILES_DIR 都是临时目录。
@@ -494,13 +495,7 @@ func TestFavoritesPersistAndToggle(t *testing.T) {
 	if _, err := instance.ToggleFavorite(tester, "../bad"); err == nil {
 		t.Fatal("非法路径应当报错")
 	}
-	info, err := os.Stat(filepath.Join(instance.Config.DataDir, favoritesDirName, "tester.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Errorf("tester.json 权限 = %o，想要 600", info.Mode().Perm())
-	}
+	testsupport.RequireFilePerm(t, filepath.Join(instance.Config.DataDir, favoritesDirName, "tester.json"), 0o600)
 }
 
 // TestFavoritesIsolatedPerUser 验证每个用户的收藏是独立文件：互不可见、互不覆盖。
@@ -604,6 +599,7 @@ func TestIssueSignedURLForMissingFile(t *testing.T) {
 }
 
 func TestReady(t *testing.T) {
+	testsupport.SkipPOSIX(t, "DATA_DIR 的 0700 权限位")
 	instance := newTestApp(t)
 	if err := instance.Ready(); err != nil {
 		t.Fatalf("Ready() 报错: %v", err)
@@ -650,6 +646,7 @@ func splitSignedURL(t *testing.T, link string) (escapedPath, sig string, exp int
 // TestAccessIsCaseSensitive 验证可见范围按大小写精确匹配：
 // 配置写成 /SOFTWARE 而实际目录是 /Software 时拒绝启动，不替用户猜大小写。
 func TestAccessIsCaseSensitive(t *testing.T) {
+	testsupport.SkipPOSIX(t, "大小写敏感的文件系统")
 	filesDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(filesDir, "Software"), 0o755); err != nil {
 		t.Fatal(err)
@@ -710,6 +707,7 @@ func TestIssueSignedURLClosesFileHandle(t *testing.T) {
 
 // 单个子目录不可读只跳过那一支：其余可读部分照常列出，不整体 500。
 func TestScanSkipsUnreadableSubtree(t *testing.T) {
+	testsupport.SkipPOSIX(t, "chmod 制造不可读目录")
 	if os.Geteuid() == 0 {
 		t.Skip("root 无视目录权限，无法构造不可读目录")
 	}
@@ -748,6 +746,7 @@ func TestScanSkipsUnreadableSubtree(t *testing.T) {
 
 // 写盘失败时收藏的内存状态必须保持不变：接口回 500 就代表状态没变。
 func TestToggleFavoriteKeepsMemoryOnWriteFailure(t *testing.T) {
+	testsupport.SkipPOSIX(t, "chmod 制造只读目录")
 	if os.Geteuid() == 0 {
 		t.Skip("root 无视目录权限，无法构造只读收藏目录")
 	}
@@ -781,6 +780,7 @@ func TestToggleFavoriteKeepsMemoryOnWriteFailure(t *testing.T) {
 
 // /readyz 允许多个并发探针：探针文件用随机名字，不能互相删掉对方的文件。
 func TestConcurrentReadyProbesSucceed(t *testing.T) {
+	testsupport.SkipPOSIX(t, "DATA_DIR 的 0700 权限位")
 	instance := newTestApp(t)
 	const probes = 20
 	errs := make(chan error, probes)
@@ -840,6 +840,7 @@ func TestScanSkipsPathsSiteCannotRoute(t *testing.T) {
 
 // 打不开的文件按无权限回报 403，而不是笼统的 500。
 func TestOpenDownloadReportsPermissionDenied(t *testing.T) {
+	testsupport.SkipPOSIX(t, "chmod 制造不可读文件")
 	if os.Geteuid() == 0 {
 		t.Skip("root 无视文件权限")
 	}

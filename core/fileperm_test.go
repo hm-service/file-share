@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"file-share/internal/testsupport"
 )
 
 func TestTightenPerm(t *testing.T) {
+	testsupport.SkipPOSIX(t, "POSIX 权限位")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret")
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
@@ -31,6 +34,7 @@ func TestTightenPermMissingPathIsFine(t *testing.T) {
 }
 
 func TestCheckPerm(t *testing.T) {
+	testsupport.SkipPOSIX(t, "POSIX 权限位")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data")
 	if err := os.Mkdir(path, 0o755); err != nil {

@@ -46,7 +46,7 @@
 
 ## 快速开始
 
-需要 Go 1.27.4、Node 26.13.1、pnpm 12.21.0。
+需要 Go 1.27.5、Node 26.15.0、pnpm 12.28.0。
 
 ```bash
 export DATA_DIR=./.data                     # 可写数据目录：用户表 + 收藏元数据
@@ -188,6 +188,9 @@ go test ./... -count=1
 gofmt -l .                 # 无输出即通过
 go vet ./... && pnpm --dir frontend typecheck
 ```
+
+项目以 Linux 为运行目标：依赖 POSIX 权限位、`chmod` 失败注入与大小写敏感文件系统的用例只在非 Windows
+平台执行，Windows 本机会自动跳过，仅用于本地编译与试跑。
 
 Go 测试覆盖：`app`（目录扫描任意深度 / 隐藏文件照常展示 / 符号链接 / 可见范围与祖先链 / 收藏按用户隔离 /
 路径校验 / 签名 URL）、`api`（列表、收藏与 fav 权限、分享、下载、401/404/405）、
