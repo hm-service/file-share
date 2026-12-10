@@ -24,6 +24,10 @@ import (
 // 进程以 254 退出。
 const shutdownTimeout = 5 * time.Second
 
+// version 是构建时注入的版本号（`-ldflags "-X main.version=..."`）；
+// 本地直接 go build / go run 时保持 dev。
+var version = "dev"
+
 // defaultDataDir 是未设置 DATA_DIR 时的默认数据目录：容器部署时 /data 由卷挂载进来。
 const defaultDataDir = "/data"
 
@@ -95,6 +99,7 @@ func run() int {
 	}
 	slog.Info("server started",
 		slog.String("addr", listener.Addr().String()),
+		slog.String("version", version),
 		slog.String("data_dir", instance.Config.DataDir),
 		slog.String("files_dir", instance.Config.FilesDir),
 		slog.Any("user_access", userAccess),

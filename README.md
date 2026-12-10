@@ -105,6 +105,23 @@ Windows 本地运行把 `GOOS/GOARCH` 换成 `windows/amd64`（产物加 `.exe`�
 `gofmt -l .` 无输出、`go vet ./...`、`go test ./...`、`pnpm --dir frontend typecheck`、
 `pnpm --dir frontend lint`、`pnpm --dir frontend format:check`。
 
+## 发版
+
+版本号格式 `vYYYY.MM.DD-x`，`x` 是当日第 x 次发版。发版就是打 tag 并推送：
+
+```bash
+git tag -a v2026.12.11-3 -m "release v2026.12.11-3"
+git push origin v2026.12.11-3
+git push local v2026.12.11-3
+```
+
+CI 依次跑测试 → 构建 4 个二进制（linux/windows × amd64/arm64）与镜像（`vYYYY.MM.DD-x` + `latest`，
+推 GHCR 与 ACR）→ 创建 GitHub Release 并附上二进制。补发用「手动运行 Release 工作流 + 填版本号」，
+已存在的 Release 只覆盖同名资产。二进制与镜像内嵌版本号，启动日志的 `version` 字段可见。
+二进制文件名、镜像 tag 与内嵌版本号统一用 `vYYYY.MM.DD-x`。
+
+日常 push 到 main 只跑 CI（测试），不构建二进制与镜像；只有发版 tag 才进入构建与发布。
+
 ## 容器与部署
 
 `file-share.container` 是 Quadlet 单元：放进部署机的 `~/.config/containers/systemd/` 后启动：
@@ -119,8 +136,10 @@ systemctl --user start file-share.service
   `/data/users.yaml`。改用户表要重启服务。
 - 只读数据目录由部署方挂载，`FILES_DIR` 指向它；应用不写这份数据。
 - Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
-- 镜像由 CI（`.github/workflows`）构建并推到 GHCR 与 ACR；部署机 `podman pull` 后重启服务。
-- 更新镜像：`podman pull ghcr.io/hm-service/file-share:latest && systemctl --user restart file-share`。
+- 镜像只在发版时由 CI 构建并推到 GHCR 与 ACR；部署机 `podman pull` 后重启服务。
+- 更新镜像用发版 tag `vYYYY.MM.DD-x`；`latest` 只是便捷指针，不用于部署。
+  先拉 ACR（与 GHCR 同一批层，失败再回退 GHCR）：
+  `podman pull <ACR 仓库>/file-share:<tag> && systemctl --user restart file-share`。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 
 通用模板只含数据卷，部署方按实际数据源补挂载（占位符）：

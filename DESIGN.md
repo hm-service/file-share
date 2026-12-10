@@ -163,6 +163,12 @@ favorites/<用户名>.json  应用维护的每用户收藏元数据（0600），
 - 提交前检查：gofmt 检查 + `go vet` + `go test` + 前端 `pnpm typecheck` / `pnpm lint` / `pnpm format:check`。
 - 构建：`pnpm build` 生成前端产物，再以 `CGO_ENABLED=0` 交叉编译
   `dist/app-<os>-<arch>`（linux/amd64、linux/arm64；Windows 本地可用 windows/amd64）。
+- 版本号：`vYYYY.MM.DD-x`（x = 当日第 x 次发版），取自 tag 名或手动输入；构建时以
+  `-X main.version` 注入二进制，镜像启动日志的 `version` 字段可见；二进制文件名、镜像 tag
+  与内嵌版本号统一带 `v` 前缀。
+- CI：push 到 main 只跑测试（Go 与前端检查），不构建二进制与镜像。
+- 发版：tag 推送触发 Release —— 测试 → 4 个平台/架构二进制 + 多架构镜像（版本 tag 与 latest 推 GHCR 与 ACR）
+  → 创建 GitHub Release；补发用工作流手填版本号，只覆盖同名资产。
 - 测试以 Linux 为准：依赖 POSIX 权限位、`chmod` 失败注入与大小写敏感文件系统的用例在 Windows 上跳过。
 - Go 测试：`app` 覆盖目录扫描（任意深度、隐藏文件照常展示、符号链接、空目录）、
   可见范围过滤与祖先链、可见范围大小写敏感、收藏按用户隔离、路径校验、签名 URL 往返；`api` 覆盖列表 / 收藏（含 fav 权限 403）/

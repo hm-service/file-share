@@ -1,6 +1,19 @@
 name: CI
 
 on:
+    # 日常推送只跑测试，不构建镜像；镜像随发版一起构建（见 release.yml）。
+    push:
+        branches:
+            - main
+        paths-ignore:
+            - "AGENTS.md"
+            - "DESIGN.md"
+            - "file-share.container"
+            - "LICENSE"
+            - "README.md"
+            - "docs/**"
+            - "code-reviews/**"
+            - ".gitignore"
     workflow_call:
     workflow_dispatch:
 

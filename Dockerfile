@@ -21,6 +21,8 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
+# 构建时注入的版本号，镜像启动日志里可见；不传时是 dev
+ARG VERSION=dev
 
 # CGO_ENABLED=0：纯静态链接，运行时不需要 libc
 ENV CGO_ENABLED=0
@@ -39,7 +41,8 @@ COPY --from=frontend /build/frontend/dist ./frontend/dist
 
 # -ldflags="-w -s"：移除调试信息与符号表，明显减小二进制
 # -trimpath 从编译后的可执行文件中移除所有本地文件系统路径，以生成可复现的构建结果
-RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-w -s" -trimpath -o app.bin .
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -ldflags="-w -s -X main.version=${VERSION}" -trimpath -o app.bin .
 
 # ==========================================
 # 第三阶段：运行

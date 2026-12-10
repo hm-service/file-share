@@ -4,10 +4,9 @@ on:
     workflow_call:
         inputs:
             version:
-                description: "Version to publish, e.g. v1.2.3; empty derives it from github.ref"
+                description: "要发布的版本 tag，如 v2026.12.11-3"
                 type: string
-                required: false
-                default: ""
+                required: true
 
 jobs:
     build:
@@ -20,8 +19,6 @@ jobs:
         steps:
             - name: Checkout repository
               uses: actions/checkout@v7
-              with:
-                  ref: ${{ inputs.version || github.ref }}
 
             # 多架构构建时，amd64 runner 上要用 QEMU 跑 arm64 的运行时阶段（apk add）。
             # 但构建阶段本身在 $BUILDPLATFORM 上跑，不经过模拟。
@@ -47,8 +44,7 @@ jobs:
                   username: ${{ secrets.ALIYUN_REGISTRY_USER }}
                   password: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
 
-            # 分支推送打分支名、「UTC 日期-短 sha」与 latest：latest 只是便捷指针，
-            # 部署取不可变的「日期-短 sha」tag；发版 tag / version 输入打版本号与 latest。
+            # 只在发版时调用：镜像 tag 为版本号与 latest，latest 只是便捷指针，部署取版本 tag。
             - name: Resolve image tags
               id: tags
               env:
@@ -61,14 +57,12 @@ jobs:
                       echo "ALIYUN_REGISTRY / ALIYUN_REGISTRY_NAMESPACE are not set" >&2
                       exit 1
                   fi
-                  owner="${GITHUB_REPOSITORY_OWNER,,}"
-                  if [[ -n "$VERSION" ]]; then
-                      refs=("$VERSION" latest)
-                  elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-                      refs=("$GITHUB_REF_NAME" latest)
-                  else
-                      refs=("$GITHUB_REF_NAME" "$(date -u +%F)-${GITHUB_SHA:0:7}" latest)
+                  if [[ -z "$VERSION" ]]; then
+                      echo "version is required" >&2
+                      exit 1
                   fi
+                  owner="${GITHUB_REPOSITORY_OWNER,,}"
+                  refs=("$VERSION" latest)
                   {
                       echo "tags<<TAGS"
                       for ref in "${refs[@]}"; do
@@ -86,5 +80,8 @@ jobs:
                   provenance: false
                   platforms: linux/amd64,linux/arm64
                   tags: ${{ steps.tags.outputs.tags }}
+                  # 版本号嵌进镜像里的二进制，容器启动日志可见
+                  build-args: |
+                      VERSION=${{ inputs.version }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
