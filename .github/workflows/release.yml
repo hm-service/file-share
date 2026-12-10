@@ -1,0 +1,187 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - "v*"
+    # 手动发版：留空 version 时按「当日第 x 次构建」自动生成 vYYYY.MM.DD-x；
+    # 填 version 用于补发已发版的资产（同名资产按 --clobber 覆盖）。
+    workflow_dispatch:
+        inputs:
+            version:
+                description: "可选：版本号（YYYY.MM.DD-x），留空自动生成"
+                required: false
+                type: string
+
+# 发版不可取消：中断会留下半个 release
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+jobs:
+    ci:
+        uses: ./.github/workflows/ci.yml
+        permissions:
+            contents: read
+
+    # 先定版本号：tag 推送用 tag 名；手动运行按当日已有 tag 的最大序号 +1 生成。
+    version:
+        needs: ci
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: read
+
+        outputs:
+            tag: ${{ steps.resolve.outputs.tag }}
+            version: ${{ steps.resolve.outputs.version }}
+            exists: ${{ steps.resolve.outputs.exists }}
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - name: Resolve version
+              id: resolve
+              env:
+                  INPUT_VERSION: ${{ inputs.version }}
+                  REF_TYPE: ${{ github.ref_type }}
+                  REF_NAME: ${{ github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  pattern='^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{1,4}$'
+                  if [[ -n "$INPUT_VERSION" ]]; then
+                      version="$INPUT_VERSION"
+                  elif [[ "$REF_TYPE" == "tag" ]]; then
+                      version="${REF_NAME#v}"
+                  else
+                      # 当日以 Asia/Shanghai 为准；序号取当日已有 tag 的最大后缀 +1。
+                      today="$(TZ=Asia/Shanghai date +%Y.%m.%d)"
+                      git fetch --tags --force --quiet
+                      max=0
+                      while IFS= read -r tag; do
+                          suffix="${tag#v${today}-}"
+                          if [[ "$suffix" =~ ^[0-9]+$ ]] && (( suffix > max )); then
+                              max="$suffix"
+                          fi
+                      done < <(git tag -l "v${today}-*")
+                      version="${today}-$((max + 1))"
+                  fi
+                  if [[ ! "$version" =~ $pattern ]]; then
+                      echo "版本号不合规：$version（需要 yyyy.MM.dd-x）" >&2
+                      exit 1
+                  fi
+                  tag="v$version"
+                  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+                      exists=true
+                  else
+                      exists=false
+                  fi
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "exists=$exists" >> "$GITHUB_OUTPUT"
+                  echo "release version: $tag (exists=$exists)"
+
+    binaries:
+        needs: [ci, version]
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: read
+
+        env:
+            VERSION: ${{ needs.version.outputs.version }}
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Set up Go
+              uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v6
+              with:
+                  version: 12.28.0
+
+            - name: Set up Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 26.15.0
+                  cache: pnpm
+                  cache-dependency-path: frontend/pnpm-lock.yaml
+
+            - name: Build frontend
+              run: cd frontend && pnpm install --frozen-lockfile && pnpm build
+
+            # 2 平台（linux / windows）× 2 架构（amd64 / arm64）：静态链接，Windows 产物带 .exe
+            - name: Build binaries
+              run: |
+                  mkdir -p .dist
+                  for os in linux windows; do
+                    for arch in amd64 arm64; do
+                      out=".dist/file-share-$VERSION-$os-$arch"
+                      if [ "$os" = "windows" ]; then
+                        out="$out.exe"
+                      fi
+                      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+                        go build -ldflags="-w -s" -trimpath -o "$out" .
+                    done
+                  done
+
+            - name: Upload binaries
+              uses: actions/upload-artifact@v4
+              with:
+                  name: binaries
+                  path: .dist/file-share-*
+
+    image:
+        needs: [ci, version]
+        uses: ./.github/workflows/image.yml
+        permissions:
+            contents: read
+            packages: write
+        secrets: inherit
+        with:
+            version: ${{ needs.version.outputs.tag }}
+
+    # 二进制与镜像都成功才建 release，保证 tag、资产、镜像同源
+    release:
+        needs: [version, binaries, image]
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: write
+
+        steps:
+            - name: Download binaries
+              uses: actions/download-artifact@v4
+              with:
+                  name: binaries
+                  path: .dist
+
+            - name: Create or update release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ needs.version.outputs.tag }}
+                  EXISTS: ${{ needs.version.outputs.exists }}
+              run: |
+                  set -euo pipefail
+                  ls -l .dist
+                  if [[ "$EXISTS" == "true" ]]; then
+                    gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+                      && gh release upload "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" --clobber \
+                      || gh release create "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" \
+                           --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+                  else
+                    gh release create "$TAG" .dist/* --repo "$GITHUB_REPOSITORY" \
+                      --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+                  fi
