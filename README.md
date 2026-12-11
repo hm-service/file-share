@@ -136,10 +136,11 @@ systemctl --user start file-share.service
   `/data/users.yaml`。改用户表要重启服务。
 - 只读数据目录由部署方挂载，`FILES_DIR` 指向它；应用不写这份数据。
 - Secret 环境变量（`READYZ_TOKEN` / `SESSION_SIGNING_KEY` / `URL_SIGNATURE_KEY`）放 `~/.env.file-share`。
-- 镜像只在发版时由 CI 构建并推到 GHCR 与 ACR；部署机 `podman pull` 后重启服务。
-- 更新镜像用发版 tag `vYYYY.MM.DD-x`；`latest` 只是便捷指针，不用于部署。
-  先拉 ACR（与 GHCR 同一批层，失败再回退 GHCR）：
-  `podman pull <ACR 仓库>/file-share:<tag> && systemctl --user restart file-share`。
+- 镜像只在发版时由 CI 构建并推到 GHCR 与 ACR；`latest` 只是便捷指针，不用于部署。
+- 部署用「发版 tag + digest」钉住镜像，tag 只作可读提示，实际身份由 digest 决定：
+  `Image=ghcr.io/hm-service/file-share:vYYYY.MM.DD-x@sha256:<digest>`，升级时 tag 与 digest 一起换。
+- 取 digest：`podman pull <镜像>:<tag>` 后看 `podman images --digests`，或
+  `skopeo inspect docker://<镜像>:<tag>`；拉取时先试 ACR（与 GHCR 同一批层），失败再回退 GHCR。
 - `/livez` 永远 200；`/readyz` 检查 `DATA_DIR` 可写与 `FILES_DIR` 可读，可配 `READYZ_TOKEN`。
 
 通用模板只含数据卷，部署方按实际数据源补挂载（占位符）：
