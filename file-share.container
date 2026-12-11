@@ -12,6 +12,7 @@ LogDriver=journald
 NoNewPrivileges=true
 ReadOnly=true
 DropCapability=ALL
+Memory=256M
 Environment=TRUSTED_PROXIES=127.0.0.1/32,::1/128
 # 运行时变量与 Secret
 EnvironmentFile=%h/.env.%N

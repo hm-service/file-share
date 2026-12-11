@@ -1,3 +1,7 @@
+# 运行时基础镜像：默认 gcr.io 的 distroless static；国内构建可改用镜像代理：
+#   --build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13
+
 # ==========================================
 # 第一阶段：构建前端
 # ==========================================
@@ -48,14 +52,13 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # 第三阶段：运行
 # ==========================================
 # distroless static：没有 shell 与包管理器，约 3.5 MB；已内置 ca-certificates 与 tzdata。
-FROM gcr.io/distroless/static-debian13
-
-WORKDIR /app
+# 镜像不声明 USER：运行身份（uid/gid）由编排层决定，Quadlet 用 User=、docker 用 -u。
+FROM ${RUNTIME_IMAGE}
 
 # 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
-COPY --from=builder /build/app.bin /app/app.bin
+COPY --from=builder /build/app.bin /app.bin
 
 VOLUME ["/data"]
 EXPOSE 8080
 
-CMD ["/app/app.bin"]
+ENTRYPOINT ["/app.bin"]
